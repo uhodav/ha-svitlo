@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.2
+
+The captcha of the DTEK website (Imperva) goes away by itself: it lasted from 23:20 to 10:25 and then the saved request worked again. Asking for a new request after 2 hours was too early.
+
+- After a captcha page the next request is made in 30 minutes, then 1 hour, then every 2 hours (not every 30 minutes): the website is asked less often while it shows the captcha. A successful answer resets it.
+- A `403` block page of Imperva («Request unsuccessful») is treated like a captcha page (the same back-off), not as an error asked again at every update.
+- The re-authentication («Re-authentication required») is started only after a captcha for 24 hours (was 2 hours). A rejected CSRF pair (HTTP 400) still starts it at once.
+
 ## 0.8.1
 
 The Yasno provider of Kyiv was renamed (ПРАТ «ДТЕК КИЇВСЬКІ ЕЛЕКТРОМЕРЕЖІ» -> ТОВ «ДТЕК КИЇВСЬКІ ЕЛЕКТРОМЕРЕЖІ»): the integration did not find it and stopped getting the schedule.

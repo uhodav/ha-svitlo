@@ -12,8 +12,11 @@ once from the browser (Copy as cURL of the request of the address form) after
 passing the captcha; the Imperva cookies of that request (``visid_incap_*``,
 ``incap_ses_*``, ...) are sent too - with them Imperva shows the captcha less often.
 
-After a captcha page the next request is made in CAPTCHA_RETRY; without a
-successful answer for STALE the data is stale (the coordinator shows no outage).
+Imperva shows the captcha to the requests for hours and then stops by itself;
+the saved request works again. After a captcha page the next request is made in
+CAPTCHA_RETRY, doubled after each next captcha page up to CAPTCHA_RETRY_MAX;
+without a successful answer for STALE the data is stale (the coordinator shows
+no outage).
 """
 
 from __future__ import annotations
@@ -57,8 +60,10 @@ _IMPERVA_PS_RE = re.compile(
     rf"Cookie\(\s*\"({_IMPERVA_NAME})\"\s*,\s*\"([^\"]+)\"", re.IGNORECASE
 )
 
-# After a captcha page - the next request; without data for STALE - stale
+# After a captcha page - the next request (doubled up to the max); without data
+# for STALE - stale
 CAPTCHA_RETRY = datetime.timedelta(minutes=30)
+CAPTCHA_RETRY_MAX = datetime.timedelta(hours=2)
 STALE = datetime.timedelta(hours=2)
 _STREET_RE = re.compile(r"data%5B1%5D%5Bvalue%5D=([^&'\"\s]+)", re.IGNORECASE)
 
@@ -181,6 +186,11 @@ def parse_updated_on(value: str | None) -> datetime.datetime | None:
     return _parse_datetime(value)
 
 
+def _is_imperva_page(text: str) -> bool:
+    """Return whether the answer is an HTML page of Imperva (captcha, block)."""
+    return "incapsula" in text.lower() or text.lstrip()[:1] == "<"
+
+
 async def fetch_street(
     street: str,
     credentials: DtekCredentials,
@@ -230,12 +240,15 @@ async def fetch_street(
     # Yii answers a rejected CSRF pair with 400 "Bad Request (#400)"
     if status == 400:  # noqa: PLR2004
         raise DtekAddressAuthError(text[:200])
+    # Imperva also blocks with "403 Request unsuccessful" page: same back-off
+    if status == 403 and _is_imperva_page(text):  # noqa: PLR2004
+        raise DtekAddressCaptchaError(text[:200])
     if status != 200:  # noqa: PLR2004
         raise DtekAddressError(f"HTTP {status}: {text[:200]}")
     try:
         data = json.loads(text)
     except ValueError as err:
-        if "incapsula" in text.lower() or text.lstrip()[:1] == "<":
+        if _is_imperva_page(text):
             raise DtekAddressCaptchaError(text[:200]) from err
         raise DtekAddressError(f"Not JSON: {text[:200]}") from err
     if not data.get("result") or not isinstance(data.get("data"), dict):
@@ -256,6 +269,8 @@ class DtekAddressApi:
         # Captcha: since when (no success between) and when to ask again
         self.captcha_since: datetime.datetime | None = None
         self.retry_after: datetime.datetime | None = None
+        # Captcha pages in a row (back-off)
+        self.captcha_count = 0
 
     async def fetch_data(self, now: datetime.datetime | None = None) -> None:
         """
@@ -274,7 +289,10 @@ class DtekAddressApi:
             raise
         except DtekAddressCaptchaError:
             self.captcha_since = self.captcha_since or now
-            self.retry_after = now + CAPTCHA_RETRY
+            self.retry_after = now + min(
+                CAPTCHA_RETRY * 2 ** min(self.captcha_count, 8), CAPTCHA_RETRY_MAX
+            )
+            self.captcha_count += 1
             LOGGER.warning(
                 "The DTEK website answered with a captcha page (since %s); "
                 "next request at %s",
@@ -301,6 +319,7 @@ class DtekAddressApi:
         self.last_success = now
         self.captcha_since = None
         self.retry_after = None
+        self.captcha_count = 0
 
     def is_stale(self, now: datetime.datetime | None = None) -> bool:
         """Return whether the last answer is older than STALE."""

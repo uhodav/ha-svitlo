@@ -51,8 +51,10 @@ LOGGER = logging.getLogger(__name__)
 
 TIMEFRAME_TO_CHECK = datetime.timedelta(hours=24)
 
-# Captcha for so long - ask the user for a new request (reauth flow)
-CAPTCHA_REAUTH = datetime.timedelta(hours=2)
+# Captcha for so long - ask the user for a new request (reauth flow). Imperva
+# usually stops showing the captcha by itself within hours, the saved request
+# works again
+CAPTCHA_REAUTH = datetime.timedelta(hours=24)
 
 # Outages of the house shown in the calendar (stabilization is the group schedule)
 ADDRESS_CALENDAR_KINDS = (
