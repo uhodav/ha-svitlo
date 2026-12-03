@@ -299,6 +299,18 @@ class TestCaptcha:
             with pytest.raises(DtekAddressCaptchaError):
                 await fetch_street(STREET, DtekCredentials(COOKIE, TOKEN))
 
+    async def test_imperva_403_is_captcha(self):
+        """A 403 block page of Imperva gets the captcha back-off."""
+        page = "<html><head><META NAME='ROBOTS' CONTENT='NOINDEX'></head></html>"
+        with patch("aiohttp.ClientSession.post") as mock_post:
+            mock_post.return_value.__aenter__.return_value = _response(403, page)
+            with pytest.raises(DtekAddressCaptchaError):
+                await fetch_street(STREET, DtekCredentials(COOKIE, TOKEN))
+            mock_post.return_value.__aenter__.return_value = _response(403, "nope")
+            with pytest.raises(DtekAddressError) as err:
+                await fetch_street(STREET, DtekCredentials(COOKIE, TOKEN))
+            assert not isinstance(err.value, DtekAddressCaptchaError)
+
     async def test_backoff_after_captcha(self, street_answer):
         """After a captcha the next request is made in 30 minutes; success resets."""
         api = DtekAddressApi(STREET, "12", DtekCredentials(COOKIE, TOKEN))
@@ -317,12 +329,43 @@ class TestCaptcha:
             assert fetch.await_count == 2
             assert api.captcha_since == now  # the episode goes on
         assert api.data == street_answer  # the last answer is kept
-        later = now + datetime.timedelta(hours=1, minutes=5)
+        assert api.retry_after == now + datetime.timedelta(minutes=91)  # then 1 h
+        later = now + datetime.timedelta(hours=1, minutes=35)
         with patch(target, AsyncMock(return_value=street_answer)):
             await api.fetch_data(later)
         assert api.captcha_since is None
         assert api.retry_after is None
         assert api.last_success == later
+
+    async def test_backoff_doubles(self, street_answer):
+        """Captcha pages in a row: 30, 60, 120, 120 minutes; success resets."""
+        api = DtekAddressApi(STREET, "12", DtekCredentials(COOKIE, TOKEN))
+        api.data = street_answer
+        now = datetime.datetime(2026, 12, 2, 23, 20, tzinfo=KYIV_TZ)
+        target = "custom_components.svitlo_kyiv.api.dtek_address.fetch_street"
+        delays = []
+        with patch(target, AsyncMock(side_effect=DtekAddressCaptchaError("x"))):
+            for _ in range(4):
+                await api.fetch_data(now)
+                delays.append(api.retry_after - now)
+                now = api.retry_after
+        assert delays == [
+            datetime.timedelta(minutes=30),
+            datetime.timedelta(hours=1),
+            datetime.timedelta(hours=2),
+            datetime.timedelta(hours=2),
+        ]
+        api.captcha_count = 100  # days of captcha: no overflow, still 2 hours
+        with patch(target, AsyncMock(side_effect=DtekAddressCaptchaError("x"))):
+            await api.fetch_data(now)
+        assert api.retry_after - now == datetime.timedelta(hours=2)
+        now = api.retry_after
+        with patch(target, AsyncMock(return_value=street_answer)):
+            await api.fetch_data(now)
+        assert api.captcha_count == 0
+        with patch(target, AsyncMock(side_effect=DtekAddressCaptchaError("x"))):
+            await api.fetch_data(now)
+        assert api.retry_after - now == datetime.timedelta(minutes=30)
 
     async def test_new_imperva_cookies_kept(self, street_answer):
         """Imperva cookies set by the website are used by the next requests."""
