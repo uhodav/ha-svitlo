@@ -3,7 +3,8 @@
   "config": {
     "abort": {
       "cannot_connect": "Failed to get the Kyiv groups from Yasno. Try again later.",
-      "reauth_successful": "The new CSRF pair is saved."
+      "reauth_successful": "The new CSRF pair is saved.",
+      "reauth_saved_captcha": "The request is saved. The DTEK website has just shown Home Assistant a \"are you a robot\" check (Imperva), so it could not be checked at once - the integration asks again later by itself. If it asks for a new request again later, copy it once more."
     },
     "step": {
       "user": {
@@ -77,7 +78,8 @@
       "house_not_found": "The saved house is not on the street any more. Set the address again in the integration options.",
       "invalid_account": "The account number must contain digits only.",
       "account_not_found": "Yasno does not know this personal account.",
-      "cannot_connect_yasno": "Yasno does not answer. Try again later."
+      "cannot_connect_yasno": "Yasno does not answer. Try again later.",
+      "captcha_dtek": "The DTEK website works, but it has just shown Home Assistant a \"are you a robot\" check (Imperva), so the houses could not be read. The browser is fine - only HA sees the check. Wait a few minutes, reload the outage page in the browser, copy the `ajax` request again and paste it."
     }
   },
   "options": {
@@ -138,7 +140,8 @@
       "cannot_connect_dtek": "The DTEK website does not answer. Try again later.",
       "invalid_account": "The account number must contain digits only.",
       "account_not_found": "Yasno does not know this personal account.",
-      "cannot_connect_yasno": "Yasno does not answer. Try again later."
+      "cannot_connect_yasno": "Yasno does not answer. Try again later.",
+      "captcha_dtek": "The DTEK website works, but it has just shown Home Assistant a \"are you a robot\" check (Imperva), so the houses could not be read. The browser is fine - only HA sees the check. Wait a few minutes, reload the outage page in the browser, copy the `ajax` request again and paste it."
     }
   },
   "device": {

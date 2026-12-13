@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.2
+
+A request pasted from the browser was often refused with «The DTEK website does not answer», while the website worked: Imperva had shown Home Assistant a captcha page, and that was reported as no answer.
+
+- A captcha page is retried once; the form tells it apart from a website that does not answer and says what to do.
+- Re-authentication keeps the pasted request even when Imperva refuses the check: the integration asks the website again later by itself.
+- Imperva cookies set by the answer of the check are kept with the request.
+
 ## 0.9.1
 
 The options were hard to understand: five items without a word about them.

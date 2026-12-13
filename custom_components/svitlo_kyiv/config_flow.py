@@ -1,8 +1,10 @@
 """Config flow for Svitlo Yeah integration (Kyiv only)."""
 
+import asyncio
 import logging
 import re
 from collections.abc import Mapping
+from dataclasses import replace
 from typing import Any
 
 import voluptuous as vol
@@ -25,6 +27,7 @@ from homeassistant.helpers.selector import (
 
 from .api.dtek_address import (
     DtekAddressAuthError,
+    DtekAddressCaptchaError,
     DtekAddressError,
     DtekAddressStreetError,
     DtekCredentials,
@@ -66,6 +69,8 @@ from .const import (
 
 LOGGER = logging.getLogger(__name__)
 
+CAPTCHA_RETRY_DELAY = 3
+
 REQUEST_SELECTOR = TextSelector(TextSelectorConfig(multiline=True))
 
 
@@ -75,7 +80,7 @@ def _house_sort_key(house: str) -> tuple[int, str]:
     return (int(match.group()) if match else 10**6, house)
 
 
-async def validate_request(
+async def validate_request(  # noqa: PLR0911
     request: str, street: str | None
 ) -> tuple[dict[str, str], DtekCredentials | None, str | None, list[str]]:
     """
@@ -89,15 +94,28 @@ async def validate_request(
         return {CONF_REQUEST: "invalid_request"}, None, street, []
     if not street:
         return {CONF_STREET: "street_required"}, credentials, None, []
+    new_cookies: dict[str, str] = {}
     try:
-        data = await fetch_street(street, credentials)
+        try:
+            data = await fetch_street(street, credentials, new_cookies)
+        except DtekAddressCaptchaError:
+            # Imperva sometimes challenges one request and lets the next one in
+            await asyncio.sleep(CAPTCHA_RETRY_DELAY)
+            data = await fetch_street(street, credentials, new_cookies)
     except DtekAddressAuthError:
         return {CONF_REQUEST: "invalid_auth"}, credentials, street, []
     except DtekAddressStreetError:
         return {CONF_STREET: "street_not_found"}, credentials, street, []
+    except DtekAddressCaptchaError:
+        LOGGER.warning("The DTEK website answered Home Assistant with a captcha page")
+        return {"base": "captcha_dtek"}, credentials, street, []
     except DtekAddressError:
         LOGGER.exception("DTEK website request failed")
         return {"base": "cannot_connect_dtek"}, credentials, street, []
+    if new_cookies:
+        credentials = replace(
+            credentials, imperva={**credentials.imperva, **new_cookies}
+        )
     houses = sorted(data["data"], key=_house_sort_key)
     return {}, credentials, street, houses
 
@@ -295,6 +313,18 @@ class IntegrationConfigFlow(AddressFlowMixin, ConfigFlow, domain=DOMAIN):
             )
             if not errors and entry.data.get(CONF_HOUSE) not in houses:
                 errors = {"base": "house_not_found"}
+            if errors == {"base": "captcha_dtek"} and credentials is not None:
+                # The browser passed the check: keep its request, the
+                # integration asks the website again later
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={
+                        CONF_CSRF_COOKIE: credentials.cookie,
+                        CONF_CSRF_TOKEN: credentials.token,
+                        CONF_IMPERVA_COOKIES: dict(credentials.imperva),
+                    },
+                    reason="reauth_saved_captcha",
+                )
             if not errors:
                 return self.async_update_reload_and_abort(
                     entry,
