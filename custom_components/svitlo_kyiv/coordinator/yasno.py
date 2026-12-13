@@ -21,6 +21,7 @@ from ..api.dtek_address import (
 )
 from ..api.outage_data_ua import OutageDataUaApi
 from ..api.yasno import YasnoApi
+from .account import YasnoAccountCoordinator
 from ..const import (
     CONF_CSRF_COOKIE,
     CONF_CSRF_TOKEN,
@@ -159,6 +160,9 @@ class YasnoCoordinator(DataUpdateCoordinator):
         self.address_auth_failed = False
         # The reauth flow is started once per captcha episode
         self._captcha_reauth_started = False
+
+        # Personal account of Yasno (optional), set up by async_setup_entry
+        self.account_coordinator: YasnoAccountCoordinator | None = None
 
         # Initialize API and resolve IDs
         self.api = YasnoApi()

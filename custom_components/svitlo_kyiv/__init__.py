@@ -6,9 +6,12 @@ import logging
 from typing import TYPE_CHECKING
 
 from homeassistant.const import ATTR_RESTORED, STATE_UNKNOWN, Platform
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
+    CONF_ACCOUNT_ID,
+    CONF_ACCOUNT_NUMBER,
     CONF_GROUP,
     CONF_MIGRATED_FROM,
     CONF_PROVIDER_TYPE,
@@ -17,15 +20,26 @@ from .const import (
     OLD_DOMAIN,
     PROVIDER_TYPE_YASNO,
 )
+from .coordinator.account import YasnoAccountCoordinator
 from .coordinator.yasno import YasnoCoordinator
+from .services import async_setup_services
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
+    from homeassistant.helpers.typing import ConfigType
 
 LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.CALENDAR, Platform.SENSOR, Platform.BUTTON]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa: ARG001
+    """Register the actions of the integration."""
+    async_setup_services(hass)
+    return True
 
 
 async def async_migrate_entry(hass: HomeAssistant, config_entry: ConfigEntry) -> bool:
@@ -66,6 +80,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     coordinator = YasnoCoordinator(hass, entry)
 
     await coordinator.async_config_entry_first_refresh()
+
+    # Personal account of Yasno (optional): its failure does not stop the entry
+    if entry.data.get(CONF_ACCOUNT_NUMBER):
+        account = YasnoAccountCoordinator(hass, entry)
+        await account.async_refresh()
+        coordinator.account_coordinator = account
+        if account.api.account_id and not entry.data.get(CONF_ACCOUNT_ID):
+            hass.config_entries.async_update_entry(
+                entry, data={**entry.data, CONF_ACCOUNT_ID: account.api.account_id}
+            )
 
     entry.runtime_data = coordinator
 

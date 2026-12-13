@@ -9,14 +9,19 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorEntityDescription,
 )
-from homeassistant.components.sensor.const import SensorDeviceClass
+from homeassistant.components.sensor.const import SensorDeviceClass, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.const import UnitOfEnergy
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api.dtek_address import AddressOutageKind
-from .const import DOMAIN
+from .api.yasno_account import ZONES
+from .const import DEVICE_MANUFACTURER, DOMAIN
+from .coordinator.account import YasnoAccountCoordinator
 from .coordinator.yasno import YasnoCoordinator
 from .entity import IntegrationEntity
 from .models import ConnectivityState
@@ -203,6 +208,185 @@ ADDRESS_SENSOR_TYPES: tuple[IntegrationSensorDescription, ...] = (
 )
 
 
+@dataclass(frozen=True, kw_only=True)
+class AccountSensorDescription(SensorEntityDescription):
+    """Sensor of the personal account of Yasno."""
+
+    val_func: Callable[[YasnoAccountCoordinator], Any]
+    attr_func: Callable[[YasnoAccountCoordinator], dict[str, Any]] | None = None
+
+
+def _account_attributes(coordinator: YasnoAccountCoordinator) -> dict[str, Any]:
+    """Address of the account and its flags."""
+    api = coordinator.api
+    address = api.address
+    return {
+        "account_number": api.number,
+        "address": address.text if address else None,
+        **api.debt_details,
+        "last_success": api.last_success,
+    }
+
+
+def _readings_attributes(coordinator: YasnoAccountCoordinator) -> dict[str, Any]:
+    """All zones of the last meter readings with their date."""
+    names = {zone: option for option, zone in ZONES.items()}
+    return {
+        **{
+            names.get(zone, zone): value
+            for zone, value in coordinator.api.last_readings.items()
+        },
+        **coordinator.api.last_readings_info,
+    }
+
+
+ACCOUNT_SENSOR_TYPES: tuple[AccountSensorDescription, ...] = (
+    AccountSensorDescription(
+        key="account_balance",
+        translation_key="account_balance",
+        icon="mdi:cash",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="UAH",
+        suggested_display_precision=2,
+        val_func=lambda coordinator: coordinator.api.balance,
+        attr_func=_account_attributes,
+    ),
+    AccountSensorDescription(
+        key="account_recommended_amount",
+        translation_key="account_recommended_amount",
+        icon="mdi:cash-check",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement="UAH",
+        suggested_display_precision=2,
+        val_func=lambda coordinator: coordinator.api.recommended_amount,
+        attr_func=lambda coordinator: {
+            "amounts": coordinator.api.recommended_amounts
+        },
+    ),
+    AccountSensorDescription(
+        key="account_next_accrual",
+        translation_key="account_next_accrual",
+        icon="mdi:calendar-month",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        val_func=lambda coordinator: coordinator.api.next_accrual[0],
+        attr_func=lambda coordinator: {"end": coordinator.api.next_accrual[1]},
+    ),
+    AccountSensorDescription(
+        key="account_readings_date",
+        translation_key="account_readings_date",
+        icon="mdi:counter",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        val_func=lambda coordinator: coordinator.api.last_readings_info["date"],
+        attr_func=_readings_attributes,
+    ),
+)
+
+
+def _meter_description(option: str, zone: str) -> AccountSensorDescription:
+    """Sensor of the last meter reading of one zone."""
+    return AccountSensorDescription(
+        key=f"account_meter_{option}",
+        translation_key=f"account_meter_{option}",
+        icon="mdi:meter-electric",
+        device_class=SensorDeviceClass.ENERGY,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        native_unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+        suggested_display_precision=0,
+        val_func=lambda coordinator: coordinator.api.last_readings.get(zone),
+    )
+
+
+METER_SENSOR_TYPES: tuple[AccountSensorDescription, ...] = tuple(
+    _meter_description(option, zone) for option, zone in ZONES.items()
+)
+
+
+class AccountSensor(CoordinatorEntity[YasnoAccountCoordinator], SensorEntity):
+    """Sensor of the personal account of Yasno (its own device)."""
+
+    _attr_has_entity_name = True
+    entity_description: AccountSensorDescription
+
+    def __init__(
+        self,
+        coordinator: YasnoAccountCoordinator,
+        entity_description: AccountSensorDescription,
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator)
+        self.entity_description = entity_description
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}-{entity_description.key}"
+        )
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{coordinator.config_entry.entry_id}-account")},
+            translation_key="account",
+            translation_placeholders={"account": coordinator.number},
+            manufacturer=DEVICE_MANUFACTURER,
+            model="Yasno",
+            entry_type=DeviceEntryType.SERVICE,
+        )
+
+    @property
+    def available(self) -> bool:
+        """The last answers are kept: available once there is data."""
+        return self.coordinator.api.debt is not None or super().available
+
+    @property
+    def native_value(self) -> Any:
+        """Return the state of the sensor."""
+        return self.entity_description.val_func(self.coordinator)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the attributes of the sensor."""
+        if self.entity_description.attr_func is None:
+            return None
+        return self.entity_description.attr_func(self.coordinator)
+
+
+def _account_entities(
+    hass: HomeAssistant, config_entry: ConfigEntry, coordinator: YasnoCoordinator
+) -> list[SensorEntity]:
+    """Sensors of the personal account; removes them without the account."""
+    account = coordinator.account_coordinator
+    descriptions = ACCOUNT_SENSOR_TYPES + METER_SENSOR_TYPES
+    registry = er.async_get(hass)
+    keep: set[str] = set()
+    if account is not None:
+        keep = {description.key for description in ACCOUNT_SENSOR_TYPES}
+        if account.api.debt is not None:
+            # Meter sensors only for the zones of the meter of the account
+            zones = set(account.api.last_readings)
+            keep |= {
+                f"account_meter_{option}"
+                for option, zone in ZONES.items()
+                if zone in zones
+            }
+        else:
+            # No answer yet: keep the meter sensors created before
+            keep |= {
+                description.key
+                for description in METER_SENSOR_TYPES
+                if registry.async_get_entity_id(
+                    "sensor", DOMAIN, f"{config_entry.entry_id}-{description.key}"
+                )
+            }
+    for description in descriptions:
+        if description.key in keep:
+            continue
+        unique_id = f"{config_entry.entry_id}-{description.key}"
+        if entity_id := registry.async_get_entity_id("sensor", DOMAIN, unique_id):
+            registry.async_remove(entity_id)
+    if account is None:
+        return []
+    return [
+        AccountSensor(account, description)
+        for description in descriptions
+        if description.key in keep
+    ]
+
+
 def _format_last_schedule_request(dt_str):
     if not dt_str:
         return None
@@ -271,6 +455,7 @@ async def async_setup_entry(
         IntegrationSensor(coordinator, description) for description in descriptions
     ]
     entities.append(LastScheduleRequestSensor(coordinator))
+    entities.extend(_account_entities(hass, config_entry, coordinator))
     async_add_entities(entities)
 
 

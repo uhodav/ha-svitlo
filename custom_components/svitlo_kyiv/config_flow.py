@@ -32,8 +32,16 @@ from .api.dtek_address import (
     parse_credentials,
 )
 from .api.yasno import YasnoApi
+from .api.yasno_account import (
+    YasnoAccountApi,
+    YasnoAccountError,
+    YasnoAccountNotFoundError,
+)
 from .const import (
+    ACCOUNT_KEYS,
     ADDRESS_KEYS,
+    CONF_ACCOUNT_ID,
+    CONF_ACCOUNT_NUMBER,
     CONF_CSRF_COOKIE,
     CONF_CSRF_TOKEN,
     CONF_GROUP,
@@ -180,6 +188,25 @@ class AddressFlowMixin:
         )
 
 
+async def validate_account(number: str) -> tuple[dict[str, str], dict[str, Any]]:
+    """Check the number of the personal account: (errors, data of the entry)."""
+    number = re.sub(r"\s+", "", number or "")
+    if not number.isdigit():
+        return {CONF_ACCOUNT_NUMBER: "invalid_account"}, {}
+    api = YasnoAccountApi(number)
+    try:
+        address = await api.fetch_address()
+    except YasnoAccountNotFoundError:
+        return {CONF_ACCOUNT_NUMBER: "account_not_found"}, {}
+    except YasnoAccountError:
+        LOGGER.exception("Yasno account request failed")
+        return {"base": "cannot_connect_yasno"}, {}
+    return {}, {CONF_ACCOUNT_NUMBER: number, CONF_ACCOUNT_ID: address.account_id}
+
+
+ACCOUNT_SCHEMA = vol.Schema({vol.Optional(CONF_ACCOUNT_NUMBER): str})
+
+
 def get_config_value(
     entry: ConfigEntry | None,
     key: str,
@@ -223,10 +250,29 @@ class IntegrationConfigFlow(AddressFlowMixin, ConfigFlow, domain=DOMAIN):
         self._address_defaults = {}
 
     async def _address_done(self, address: dict[str, str] | None) -> ConfigFlowResult:
-        """Create the entry, with the address or without it."""
+        """Remember the address (or none) and ask for the personal account."""
+        self.data.update(address or {})
+        return await self.async_step_account()
+
+    async def async_step_account(
+        self, user_input: dict | None = None
+    ) -> ConfigFlowResult:
+        """Number of the personal account of Yasno (optional)."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            number = user_input.get(CONF_ACCOUNT_NUMBER, "")
+            account: dict[str, Any] = {}
+            if number.strip():
+                errors, account = await validate_account(number)
+            if not errors:
+                # noinspection PyTypeChecker
+                return self.async_create_entry(
+                    title=NAME, data={**self.data, **account}
+                )
+
         # noinspection PyTypeChecker
-        return self.async_create_entry(
-            title=NAME, data={**self.data, **(address or {})}
+        return self.async_show_form(
+            step_id="account", data_schema=ACCOUNT_SCHEMA, errors=errors
         )
 
     async def async_step_reauth(
@@ -370,9 +416,11 @@ class IntegrationOptionsFlow(AddressFlowMixin, OptionsFlow):
         user_input: dict[str, Any] | None = None,  # noqa: ARG002
     ) -> ConfigFlowResult:
         """Show the menu: settings, the address of the DTEK website, its removal."""
-        menu = ["settings", "address"]
+        menu = ["settings", "address", "account"]
         if self._config_entry.data.get(CONF_HOUSE):
             menu.append("remove_address")
+        if self._config_entry.data.get(CONF_ACCOUNT_NUMBER):
+            menu.append("remove_account")
         # noinspection PyTypeChecker
         return self.async_show_menu(step_id="init", menu_options=menu)
 
@@ -406,6 +454,65 @@ class IntegrationOptionsFlow(AddressFlowMixin, OptionsFlow):
             description_placeholders={
                 "street": str(self._config_entry.data.get(CONF_STREET)),
                 "house": str(self._config_entry.data.get(CONF_HOUSE)),
+            },
+        )
+
+    async def async_step_account(
+        self, user_input: dict | None = None
+    ) -> ConfigFlowResult:
+        """Set the number of the personal account of Yasno."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors, account = await validate_account(
+                user_input.get(CONF_ACCOUNT_NUMBER, "")
+            )
+            if not errors:
+                self.hass.config_entries.async_update_entry(
+                    self._config_entry, data={**self._config_entry.data, **account}
+                )
+                return self.async_create_entry(
+                    title="", data=dict(self._config_entry.options)
+                )
+
+        # noinspection PyTypeChecker
+        return self.async_show_form(
+            step_id="account",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_ACCOUNT_NUMBER,
+                        description={
+                            "suggested_value": self._config_entry.data.get(
+                                CONF_ACCOUNT_NUMBER
+                            )
+                        },
+                    ): str
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_remove_account(
+        self, user_input: dict | None = None
+    ) -> ConfigFlowResult:
+        """Stop tracking the personal account."""
+        if user_input is not None:
+            self.hass.config_entries.async_update_entry(
+                self._config_entry,
+                data={
+                    k: v
+                    for k, v in self._config_entry.data.items()
+                    if k not in ACCOUNT_KEYS
+                },
+            )
+            return self.async_create_entry(
+                title="", data=dict(self._config_entry.options)
+            )
+        # noinspection PyTypeChecker
+        return self.async_show_form(
+            step_id="remove_account",
+            description_placeholders={
+                "account": str(self._config_entry.data.get(CONF_ACCOUNT_NUMBER)),
             },
         )
 

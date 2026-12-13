@@ -56,6 +56,16 @@
         "data_description": {
           "request": "Copy as cURL of the `ajax` request. Only the CSRF pair of the website is taken from it (cookie _csrf-dtek-kem and header X-CSRF-Token)."
         }
+      },
+      "account": {
+        "title": "Yasno personal account",
+        "description": "Optional: balance, amount to pay, the last meter readings and submitting meter readings by the number of the Yasno personal account (as in the YasnoMobile app or on the bill). No login is needed. Leave empty to skip.",
+        "data": {
+          "account_number": "Personal account number"
+        },
+        "data_description": {
+          "account_number": "Digits only, as on the bill"
+        }
       }
     },
     "error": {
@@ -64,7 +74,10 @@
       "street_required": "Enter the street: the request has none.",
       "street_not_found": "The DTEK website does not know this street. Write it exactly as in the list of the website, e.g. «вул. Прикладна».",
       "cannot_connect_dtek": "The DTEK website does not answer. Try again later.",
-      "house_not_found": "The saved house is not on the street any more. Set the address again in the integration options."
+      "house_not_found": "The saved house is not on the street any more. Set the address again in the integration options.",
+      "invalid_account": "The account number must contain digits only.",
+      "account_not_found": "Yasno does not know this personal account.",
+      "cannot_connect_yasno": "Yasno does not answer. Try again later."
     }
   },
   "options": {
@@ -74,7 +87,9 @@
         "menu_options": {
           "settings": "Settings",
           "address": "Address of the house (DTEK website)",
-          "remove_address": "Stop tracking the house"
+          "remove_address": "Stop tracking the house",
+          "account": "Yasno personal account",
+          "remove_account": "Stop tracking the account"
         }
       },
       "settings": {
@@ -108,6 +123,20 @@
       "remove_address": {
         "title": "Stop tracking the house",
         "description": "Remove {street}, {house} and its sensors. The schedule of the group stays."
+      },
+      "account": {
+        "title": "Yasno personal account",
+        "description": "Optional: balance, amount to pay, the last meter readings and submitting meter readings by the number of the Yasno personal account (as in the YasnoMobile app or on the bill). No login is needed.",
+        "data": {
+          "account_number": "Personal account number"
+        },
+        "data_description": {
+          "account_number": "Digits only, as on the bill"
+        }
+      },
+      "remove_account": {
+        "title": "Stop tracking the account",
+        "description": "Remove the personal account {account} and its sensors."
       }
     },
     "error": {
@@ -115,12 +144,18 @@
       "invalid_auth": "The DTEK website does not accept this CSRF pair. Reload the website page and copy the request again.",
       "street_required": "Enter the street: the request has none.",
       "street_not_found": "The DTEK website does not know this street. Write it exactly as in the list of the website, e.g. «вул. Прикладна».",
-      "cannot_connect_dtek": "The DTEK website does not answer. Try again later."
+      "cannot_connect_dtek": "The DTEK website does not answer. Try again later.",
+      "invalid_account": "The account number must contain digits only.",
+      "account_not_found": "Yasno does not know this personal account.",
+      "cannot_connect_yasno": "Yasno does not answer. Try again later."
     }
   },
   "device": {
     "device_name_yasno": {
       "name": "{region} {provider} {group}"
+    },
+    "account": {
+      "name": "Yasno: account {account}"
     }
   },
   "entity": {
@@ -199,6 +234,33 @@
       },
       "address_outage_end": {
         "name": "House estimated restoration"
+      },
+      "account_balance": {
+        "name": "Account balance"
+      },
+      "account_recommended_amount": {
+        "name": "Recommended amount to pay"
+      },
+      "account_next_accrual": {
+        "name": "Next accrual"
+      },
+      "account_readings_date": {
+        "name": "Last readings date"
+      },
+      "account_meter_day": {
+        "name": "Meter reading: day"
+      },
+      "account_meter_night": {
+        "name": "Meter reading: night"
+      },
+      "account_meter_peak": {
+        "name": "Meter reading: peak"
+      },
+      "account_meter_half_peak": {
+        "name": "Meter reading: half-peak"
+      },
+      "account_meter_single": {
+        "name": "Meter reading"
       }
     },
     "button": {
@@ -211,5 +273,57 @@
     "event_name_planned_outage": "Planned Outage",
     "event_name_emergency_outage": "Emergency Outage",
     "time_less_than_minute": "less than a minute"
+  },
+  "exceptions": {
+    "account_entry_not_found": {
+      "message": "This Svitlo Kyiv entry has no personal account (or is not loaded)."
+    },
+    "account_entry_required": {
+      "message": "Select the Svitlo Kyiv entry with the personal account."
+    },
+    "meter_readings_required": {
+      "message": "Give at least one meter reading."
+    },
+    "meter_readings_zones": {
+      "message": "The meter of the account has the zones: {zones}. Give readings for all of them and only them."
+    },
+    "meter_readings_lower": {
+      "message": "The readings are lower than the last accepted ones: {readings}."
+    },
+    "meter_readings_rejected": {
+      "message": "Yasno did not accept the readings: {error}"
+    }
+  },
+  "services": {
+    "submit_meter_readings": {
+      "name": "Submit meter readings",
+      "description": "Submits the meter readings of the personal account to Yasno (as the YasnoMobile app does). Whole kWh; a two-zone meter needs day and night.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Integration entry",
+          "description": "The Svitlo Kyiv entry with the personal account. May be omitted when there is one account."
+        },
+        "day": {
+          "name": "Day",
+          "description": "Reading of the day zone (T2), kWh."
+        },
+        "night": {
+          "name": "Night",
+          "description": "Reading of the night zone (T1), kWh."
+        },
+        "peak": {
+          "name": "Peak",
+          "description": "Reading of the peak zone, kWh."
+        },
+        "half_peak": {
+          "name": "Half-peak",
+          "description": "Reading of the half-peak zone, kWh."
+        },
+        "single": {
+          "name": "Single-zone",
+          "description": "Reading of a single-zone meter, kWh."
+        }
+      }
+    }
   }
 }

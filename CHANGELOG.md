@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+Personal account of Yasno by its number: no login, no token to renew.
+
+- New optional step «Yasno personal account» (also in the options menu, with «Stop tracking the account»): only the number of the personal account is entered; the integration checks it and keeps its id.
+- A separate device «Yasno: account …» with the sensors **Account balance** (address and flags of the account in the attributes), **Recommended amount to pay** (offered amounts in `amounts`), **Next accrual** (start; `end` in the attributes), **Last readings date** and the last meter readings of every zone of the meter (**Meter reading: day / night / …**, kWh). Updated every hour; a failed request keeps the last data.
+- New action `svitlo_kyiv.submit_meter_readings` (`day`, `night`, `peak`, `half_peak`, `single`; optional `config_entry_id`): submits the meter readings to Yasno, like the YasnoMobile app, and returns its answer (`fee_id`, `balance`, `is_enrolled_later`). Readings lower than the last accepted ones or for other zones than the meter has are refused before sending.
+- The account number and id are removed from the diagnostics.
+
 ## 0.8.2
 
 The captcha of the DTEK website (Imperva) goes away by itself: it lasted from 23:20 to 10:25 and then the saved request worked again. Asking for a new request after 2 hours was too early.

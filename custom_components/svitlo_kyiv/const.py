@@ -25,6 +25,12 @@ CONF_CSRF_COOKIE: Final = "csrf_cookie"
 CONF_CSRF_TOKEN: Final = "csrf_token"  # noqa: S105
 # Imperva cookies of the pasted request (visid_incap_*, incap_ses_*, ...)
 CONF_IMPERVA_COOKIES: Final = "imperva_cookies"
+# Personal account of Yasno (optional): its number and id in the API
+CONF_ACCOUNT_NUMBER: Final = "account_number"
+CONF_ACCOUNT_ID: Final = "account_id"
+ACCOUNT_KEYS: Final = (CONF_ACCOUNT_NUMBER, CONF_ACCOUNT_ID)
+# Action: submit the meter readings of the personal account
+SERVICE_SUBMIT_METER_READINGS: Final = "submit_meter_readings"
 # Form field: the request copied from the browser (Copy as cURL)
 CONF_REQUEST: Final = "request"
 ADDRESS_KEYS: Final = (

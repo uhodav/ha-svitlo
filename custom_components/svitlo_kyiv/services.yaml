@@ -1,0 +1,46 @@
+submit_meter_readings:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: svitlo_kyiv
+    day:
+      selector:
+        number:
+          min: 0
+          max: 9999999
+          step: 1
+          mode: box
+          unit_of_measurement: kWh
+    night:
+      selector:
+        number:
+          min: 0
+          max: 9999999
+          step: 1
+          mode: box
+          unit_of_measurement: kWh
+    peak:
+      selector:
+        number:
+          min: 0
+          max: 9999999
+          step: 1
+          mode: box
+          unit_of_measurement: kWh
+    half_peak:
+      selector:
+        number:
+          min: 0
+          max: 9999999
+          step: 1
+          mode: box
+          unit_of_measurement: kWh
+    single:
+      selector:
+        number:
+          min: 0
+          max: 9999999
+          step: 1
+          mode: box
+          unit_of_measurement: kWh

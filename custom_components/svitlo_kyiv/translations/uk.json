@@ -56,6 +56,16 @@
         "data_description": {
           "request": "Copy as cURL запиту `ajax`. З нього береться лише CSRF-пара сайту (cookie _csrf-dtek-kem і заголовок X-CSRF-Token)."
         }
+      },
+      "account": {
+        "title": "Особовий рахунок Yasno",
+        "description": "Необов'язково: баланс, сума до сплати, останні показники лічильника й передача показників за номером особового рахунку Yasno (як у застосунку YasnoMobile або на рахунку). Вхід не потрібен. Залиште порожнім, щоб пропустити.",
+        "data": {
+          "account_number": "Номер особового рахунку"
+        },
+        "data_description": {
+          "account_number": "Лише цифри, як у рахунку"
+        }
       }
     },
     "error": {
@@ -64,7 +74,10 @@
       "street_required": "Вкажіть вулицю: у запиті її немає.",
       "street_not_found": "Сайт ДТЕК не знає такої вулиці. Напишіть її точно як у списку сайту, наприклад «вул. Прикладна».",
       "cannot_connect_dtek": "Сайт ДТЕК не відповідає. Спробуйте пізніше.",
-      "house_not_found": "Збереженого будинку більше немає на вулиці. Вкажіть адресу заново в налаштуваннях інтеграції."
+      "house_not_found": "Збереженого будинку більше немає на вулиці. Вкажіть адресу заново в налаштуваннях інтеграції.",
+      "invalid_account": "Номер рахунку має складатися лише з цифр.",
+      "account_not_found": "Yasno не знає такого особового рахунку.",
+      "cannot_connect_yasno": "Yasno не відповідає. Спробуйте пізніше."
     }
   },
   "options": {
@@ -74,7 +87,9 @@
         "menu_options": {
           "settings": "Налаштування",
           "address": "Адреса будинку (сайт ДТЕК)",
-          "remove_address": "Не відстежувати будинок"
+          "remove_address": "Не відстежувати будинок",
+          "account": "Особовий рахунок Yasno",
+          "remove_account": "Не відстежувати рахунок"
         }
       },
       "settings": {
@@ -108,6 +123,20 @@
       "remove_address": {
         "title": "Не відстежувати будинок",
         "description": "Видалити {street}, {house} та його сенсори. Графік групи залишиться."
+      },
+      "account": {
+        "title": "Особовий рахунок Yasno",
+        "description": "Необов'язково: баланс, сума до сплати, останні показники лічильника й передача показників за номером особового рахунку Yasno (як у застосунку YasnoMobile або на рахунку). Вхід не потрібен.",
+        "data": {
+          "account_number": "Номер особового рахунку"
+        },
+        "data_description": {
+          "account_number": "Лише цифри, як у рахунку"
+        }
+      },
+      "remove_account": {
+        "title": "Не відстежувати рахунок",
+        "description": "Видалити особовий рахунок {account} та його сенсори."
       }
     },
     "error": {
@@ -115,12 +144,18 @@
       "invalid_auth": "Сайт ДТЕК не приймає цю CSRF-пару. Оновіть сторінку сайту і скопіюйте запит ще раз.",
       "street_required": "Вкажіть вулицю: у запиті її немає.",
       "street_not_found": "Сайт ДТЕК не знає такої вулиці. Напишіть її точно як у списку сайту, наприклад «вул. Прикладна».",
-      "cannot_connect_dtek": "Сайт ДТЕК не відповідає. Спробуйте пізніше."
+      "cannot_connect_dtek": "Сайт ДТЕК не відповідає. Спробуйте пізніше.",
+      "invalid_account": "Номер рахунку має складатися лише з цифр.",
+      "account_not_found": "Yasno не знає такого особового рахунку.",
+      "cannot_connect_yasno": "Yasno не відповідає. Спробуйте пізніше."
     }
   },
   "device": {
     "device_name_yasno": {
       "name": "{region} {provider} {group}"
+    },
+    "account": {
+      "name": "Yasno: рахунок {account}"
     }
   },
   "entity": {
@@ -199,6 +234,33 @@
       },
       "address_outage_end": {
         "name": "Орієнтовне відновлення в будинку"
+      },
+      "account_balance": {
+        "name": "Баланс рахунку"
+      },
+      "account_recommended_amount": {
+        "name": "Рекомендована сума до сплати"
+      },
+      "account_next_accrual": {
+        "name": "Наступне нарахування"
+      },
+      "account_readings_date": {
+        "name": "Дата останніх показників"
+      },
+      "account_meter_day": {
+        "name": "Показник: день"
+      },
+      "account_meter_night": {
+        "name": "Показник: ніч"
+      },
+      "account_meter_peak": {
+        "name": "Показник: пік"
+      },
+      "account_meter_half_peak": {
+        "name": "Показник: напівпік"
+      },
+      "account_meter_single": {
+        "name": "Показник"
       }
     },
     "button": {
@@ -211,5 +273,57 @@
     "event_name_planned_outage": "Планове відключення",
     "event_name_emergency_outage": "Екстрене відключення",
     "time_less_than_minute": "менше хвилини"
+  },
+  "exceptions": {
+    "account_entry_not_found": {
+      "message": "У цьому записі Svitlo Kyiv немає особового рахунку (або запис не завантажено)."
+    },
+    "account_entry_required": {
+      "message": "Вкажіть запис Svitlo Kyiv з особовим рахунком."
+    },
+    "meter_readings_required": {
+      "message": "Вкажіть хоча б один показник."
+    },
+    "meter_readings_zones": {
+      "message": "Лічильник рахунку має зони: {zones}. Вкажіть показники для всіх і лише для них."
+    },
+    "meter_readings_lower": {
+      "message": "Показники менші за останні прийняті: {readings}."
+    },
+    "meter_readings_rejected": {
+      "message": "Yasno не прийняв показники: {error}"
+    }
+  },
+  "services": {
+    "submit_meter_readings": {
+      "name": "Передати показники лічильника",
+      "description": "Передає показники лічильника особового рахунку в Yasno (як у застосунку YasnoMobile). Цілі кВт·год; для двозонного лічильника — день і ніч.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Запис інтеграції",
+          "description": "Запис Svitlo Kyiv з особовим рахунком. Можна не вказувати, якщо рахунок один."
+        },
+        "day": {
+          "name": "День",
+          "description": "Показник зони «день» (T2), кВт·год."
+        },
+        "night": {
+          "name": "Ніч",
+          "description": "Показник зони «ніч» (T1), кВт·год."
+        },
+        "peak": {
+          "name": "Пік",
+          "description": "Показник зони «пік», кВт·год."
+        },
+        "half_peak": {
+          "name": "Напівпік",
+          "description": "Показник зони «напівпік», кВт·год."
+        },
+        "single": {
+          "name": "Однозонний",
+          "description": "Показник однозонного лічильника, кВт·год."
+        }
+      }
+    }
   }
 }

@@ -70,6 +70,32 @@ The CSRF pair is stored in the entry like a password and is removed from the dia
 
 The website is behind Imperva and sometimes answers with a captcha page. Then the integration asks again in 30 minutes, 1 hour, then every 2 hours (the captcha usually goes away by itself within hours and the saved request works again); the Imperva cookies of the pasted request (`visid_incap_*`, `incap_ses_*`) are sent too, so the captcha appears less often. If the captcha lasts 24 hours, Home Assistant asks for a new request («Re-authentication required»). Without data for 2 hours **House electricity** shows `normal` with the attribute `stale: true` (the last known outage may be over long ago); attributes `captcha_since` and `next_request` show the state of the captcha.
 
+## Yasno personal account (optional)
+
+Balance, amount to pay and meter readings by the number of the Yasno personal account (the supplier of Kyiv) - the same data as in the YasnoMobile app. Only the number is needed: no login, nothing to renew. Enter it at the **Yasno personal account** step of the setup or in **Options → Yasno personal account**.
+
+A separate device «Yasno: account …» gets the sensors:
+
+- **Account balance** (UAH); attributes: `account_number`, `address`, `electric_meter_exists`, `has_invoice_file`, `is_paper_bill_required`, `last_success`.
+- **Recommended amount to pay** (UAH); attribute `amounts`.
+- **Next accrual** - start of the period; attribute `end`.
+- **Last readings date**; attributes: the readings of every zone, `reading_method`, `owner`.
+- **Meter reading: day / night / peak / half-peak** or **Meter reading** (single zone), kWh - only the zones of your meter.
+
+The data is updated every hour. The account number is removed from the diagnostics.
+
+Submit the meter readings with the action `svitlo_kyiv.submit_meter_readings` (whole kWh; all zones of the meter):
+
+```yaml
+action: svitlo_kyiv.submit_meter_readings
+data:
+  day: 1250
+  night: 640
+response_variable: result  # fee_id, balance, is_enrolled_later
+```
+
+Readings lower than the last accepted ones or for other zones than the meter has are refused before sending. With several entries add `config_entry_id`.
+
 ## Installation
 
 The quickest way to install this integration is via [HACS][hacs-url] by clicking the button below:
@@ -140,6 +166,14 @@ If the old integration still runs, the log says which entities could not be move
 Сутності адреси: **Електрика в будинку** (`normal` / `emergency` / `planned` / `stabilization` / `other`, атрибути `reason`, `start`, `end`, `groups`, `dtek_updated_on`, `last_success`), **Початок відключення будинку**, **Орієнтовне відновлення в будинку**. Календар показує аварійні та планові роботи будинку з точним часом. CSRF-пара зберігається як пароль і прибирається з діагностики.
 
 Сайт закритий Imperva і інколи відповідає сторінкою з капчею. Тоді інтеграція питає знову через 30 хвилин, годину, далі кожні 2 години (капча зазвичай минає сама за кілька годин, і збережений запит знову працює); cookies Imperva зі вставленого запиту (`visid_incap_*`, `incap_ses_*`) теж надсилаються, тож капча з'являється рідше. Якщо капча триває 24 години, Home Assistant попросить новий запит («Потрібна повторна автентифікація»). Без даних 2 години **Електрика в будинку** показує `normal` з атрибутом `stale: true` (останнє відоме відключення могло давно закінчитись); атрибути `captcha_since` і `next_request` показують стан капчі.
+
+## Особовий рахунок Yasno (необов'язково)
+
+Баланс, сума до сплати й показники лічильника за номером особового рахунку Yasno - ті самі дані, що в застосунку YasnoMobile. Потрібен лише номер: без входу, нічого не треба оновлювати. Вкажіть його на кроці **Особовий рахунок Yasno** або в **Параметри → Особовий рахунок Yasno**.
+
+Окремий пристрій «Yasno: рахунок …»: **Баланс рахунку** (адреса й ознаки рахунку в атрибутах), **Рекомендована сума до сплати** (варіанти в `amounts`), **Наступне нарахування** (кінець - `end`), **Дата останніх показників**, **Показник: день / ніч / …** (кВт·год, лише зони вашого лічильника). Оновлення щогодини; номер рахунку прибирається з діагностики.
+
+Передати показники - дія `svitlo_kyiv.submit_meter_readings` (`day`, `night`, `peak`, `half_peak`, `single`, цілі кВт·год, усі зони лічильника); повертає `fee_id`, `balance`, `is_enrolled_later`. Показники, менші за останні прийняті, або зони, яких немає в лічильнику, відхиляються ще до відправки.
 
 <!-- Badges -->
 
