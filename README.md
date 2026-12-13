@@ -56,7 +56,7 @@ The pages of the website are behind a captcha, the address request is not: it on
 2. Open the developer tools (F12) → **Network**.
 3. On the website type your street and select it in the list.
 4. In **Network** find the `ajax` request → right-click → **Copy → Copy as cURL** (any variant).
-5. Paste it at the **Address** step of the setup or in **Options → Address of the house**, then select the house.
+5. Paste it at the **Address** step of the setup or in **Options → House outage (DTEK website)**, then select the house. Clear both fields there to stop tracking the house.
 
 The street is taken from the request (it must be written exactly as on the website, e.g. `вул. Прикладна`); apartments are not tracked - DTEK knows only houses. When the website stops accepting the pair, Home Assistant asks for a new request (**Settings → Devices & services**: «Re-authentication required»); the address sensors are unavailable until then, the group schedule keeps working.
 
@@ -72,11 +72,11 @@ The website is behind Imperva and sometimes answers with a captcha page. Then th
 
 ## Yasno personal account (optional)
 
-Balance, amount to pay and meter readings by the number of the Yasno personal account (the supplier of Kyiv) - the same data as in the YasnoMobile app. Only the number is needed: no login, nothing to renew. Enter it at the **Yasno personal account** step of the setup or in **Options → Yasno personal account**.
+Amount to pay and meter readings by the number of the Yasno personal account (the supplier of Kyiv) - the same data as in the YasnoMobile app. Only the number is needed: no login, nothing to renew. Enter it at the **Yasno personal account** step of the setup or in **Options → Yasno personal account** (clear the field there to stop tracking the account).
 
 A separate device «Yasno: account …» gets the sensors:
 
-- **Account balance** (UAH); attributes: `account_number`, `address`, `electric_meter_exists`, `has_invoice_file`, `is_paper_bill_required`, `last_success`.
+- **Amount to pay** (UAH, `balance` of Yasno); attributes: `account_number`, `address`, `electric_meter_exists`, `has_invoice_file`, `is_paper_bill_required`, `last_success`.
 - **Recommended amount to pay** (UAH); attribute `amounts`.
 - **Next accrual** - start of the period; attribute `end`.
 - **Last readings date**; attributes: the readings of every zone, `reading_method`, `owner`.
@@ -159,7 +159,7 @@ If the old integration still runs, the log says which entities could not be move
 2. Відкрийте інструменти розробника (F12) → **Network**.
 3. На сайті введіть свою вулицю й оберіть її зі списку.
 4. У **Network** знайдіть запит `ajax` → права кнопка → **Copy → Copy as cURL** (будь-який варіант).
-5. Вставте його на кроці **Адреса** під час налаштування або в **Опції → Адреса будинку** і оберіть будинок.
+5. Вставте його на кроці **Адреса** під час налаштування або в **Параметри → Відключення будинку (сайт ДТЕК)** і оберіть будинок. Очистіть там обидва поля, щоб перестати відстежувати будинок.
 
 Вулиця береться із запиту (точно як на сайті, наприклад `вул. Прикладна`); квартири не відстежуються - ДТЕК знає лише будинки. Коли сайт перестане приймати пару, Home Assistant попросить новий запит («Потрібна повторна автентифікація»); до того сенсори адреси недоступні, графік групи працює далі.
 
@@ -169,9 +169,9 @@ If the old integration still runs, the log says which entities could not be move
 
 ## Особовий рахунок Yasno (необов'язково)
 
-Баланс, сума до сплати й показники лічильника за номером особового рахунку Yasno - ті самі дані, що в застосунку YasnoMobile. Потрібен лише номер: без входу, нічого не треба оновлювати. Вкажіть його на кроці **Особовий рахунок Yasno** або в **Параметри → Особовий рахунок Yasno**.
+Сума до сплати й показники лічильника за номером особового рахунку Yasno - ті самі дані, що в застосунку YasnoMobile. Потрібен лише номер: без входу, нічого не треба оновлювати. Вкажіть його на кроці **Особовий рахунок Yasno** або в **Параметри → Особовий рахунок Yasno** (очистіть поле, щоб перестати відстежувати рахунок).
 
-Окремий пристрій «Yasno: рахунок …»: **Баланс рахунку** (адреса й ознаки рахунку в атрибутах), **Рекомендована сума до сплати** (варіанти в `amounts`), **Наступне нарахування** (кінець - `end`), **Дата останніх показників**, **Показник: день / ніч / …** (кВт·год, лише зони вашого лічильника). Оновлення щогодини; номер рахунку прибирається з діагностики.
+Окремий пристрій «Yasno: рахунок …»: **До сплати** (адреса й ознаки рахунку в атрибутах), **Рекомендована сума до сплати** (варіанти в `amounts`), **Наступне нарахування** (кінець - `end`), **Дата останніх показників**, **Показник: день / ніч / …** (кВт·год, лише зони вашого лічильника). Оновлення щогодини; номер рахунку прибирається з діагностики.
 
 Передати показники - дія `svitlo_kyiv.submit_meter_readings` (`day`, `night`, `peak`, `half_peak`, `single`, цілі кВт·год, усі зони лічильника); повертає `fee_id`, `balance`, `is_enrolled_later`. Показники, менші за останні прийняті, або зони, яких немає в лічильнику, відхиляються ще до відправки.
 

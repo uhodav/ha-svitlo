@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.1
+
+The options were hard to understand: five items without a word about them.
+
+- The options menu has three items, each explained on the menu itself with its current value: **Schedule update interval**, **Yasno personal account**, **House outage (DTEK website)** (it is the only source of the outage of your very house; Yasno and the account do not have it).
+- «Stop tracking the house» / «Stop tracking the account» are gone: clear the fields of the item instead.
+- Setup order: group → personal account → house outage.
+- **Account balance** is renamed **Amount to pay**: the `balance` of Yasno is the amount to pay, as the app shows it (the entity id is kept).
+
 ## 0.9.0
 
 Personal account of Yasno by its number: no login, no token to renew.
