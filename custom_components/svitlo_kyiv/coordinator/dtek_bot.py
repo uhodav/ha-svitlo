@@ -29,6 +29,7 @@ from ..api.dtek_bot import (
     DtekBotTokenError,
     TelegramBotApi,
     find_outage,
+    is_expired,
     is_noise,
     parse_outage,
     parse_request,
@@ -57,6 +58,8 @@ ANSWER_TIMEOUT = 45
 STEP_TIMEOUT = 20
 # The bot answers with several messages: wait for the last one
 ANSWER_QUIET = 8
+# After waking up the bot also sends its menu
+WAKE_UP_DELAY = 3
 OWN_ECHO = datetime.timedelta(seconds=60)
 
 
@@ -133,6 +136,8 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         self._answers: list[str] | None = None
         self._answers_date: datetime.datetime | None = None
         self._answered = asyncio.Event()
+        # The bot woke up after a pause and lost the question
+        self._expired = asyncio.Event()
         self._cancel_commit: CALLBACK_TYPE | None = None
         # The step of the dialogue that waits for the next message
         self._step: asyncio.Future[str] | None = None
@@ -246,6 +251,8 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
 
         if self._step is not None and not self._step.done():
             self._step.set_result(text)
+        if is_expired(text):
+            self._expired.set()
         if self._answers is not None and request is None:
             self._answers.append(text)
             self._answers_date = date
@@ -262,6 +269,7 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         self._drop_commit()
         self._answers = []
         self._answered.clear()
+        self._expired.clear()
 
     @callback
     def _drop_commit(self) -> None:
@@ -308,6 +316,28 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         finally:
             self._step = None
 
+    async def _ask_outages(self) -> None:
+        """Ask about outages; once again if the question only woke the bot up."""
+        self._start_answers()
+        await self._send(TEXT_OUTAGES)
+        async with asyncio.timeout(ANSWER_TIMEOUT):
+            waiters = [
+                asyncio.ensure_future(event.wait())
+                for event in (self._answered, self._expired)
+            ]
+            try:
+                await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
+            finally:
+                for waiter in waiters:
+                    waiter.cancel()
+        if self._answered.is_set():
+            return
+        await asyncio.sleep(WAKE_UP_DELAY)
+        self._start_answers()
+        await self._send(TEXT_OUTAGES)
+        async with asyncio.timeout(ANSWER_TIMEOUT):
+            await self._answered.wait()
+
     async def _ask_request(self) -> None:
         """Ask for the state of the request about no electricity."""
         self._answers = None
@@ -333,11 +363,8 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
             if self.is_user_active:
                 LOGGER.debug("The user is in the chat with the bot of DTEK: skipped")
                 return
-            self._start_answers()
             try:
-                await self._send(TEXT_OUTAGES)
-                async with asyncio.timeout(ANSWER_TIMEOUT):
-                    await self._answered.wait()
+                await self._ask_outages()
                 # The bot tells about a filed request by itself, so without an
                 # open one there is nothing to ask
                 if self.request is None or self.request.open:
@@ -347,9 +374,9 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
                 self.status = _status_of(err)
                 raise UpdateFailed(str(err)) from err
             except TimeoutError as err:
-                self._answers = None
+                ignored, self._answers = self._answers, None
                 if not self._answered.is_set():
                     self.status = DtekBotStatus.NO_ANSWER
-                    msg = "The bot of DTEK did not answer"
+                    msg = f"The bot of DTEK did not answer; ignored: {ignored or '-'}"
                     raise UpdateFailed(msg) from err
                 LOGGER.debug("The bot of DTEK did not answer about the request")

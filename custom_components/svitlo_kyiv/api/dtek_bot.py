@@ -59,6 +59,9 @@ _NOISE_RE = re.compile(
 )
 
 
+_EXPIRED_RE = re.compile(r"час очікування вичерпано", re.IGNORECASE)
+
+
 class DtekBotError(Exception):
     """Telegram or the bot of DTEK did not do what was asked."""
 
@@ -143,6 +146,16 @@ def is_noise(text: str) -> bool:
     menu prompt to its news about the request.
     """
     return bool(_NOISE_RE.search(text)) and parse_request(text) is None
+
+
+def is_expired(text: str) -> bool:
+    """
+    Return whether the bot only woke up after a pause.
+
+    The first message after a pause returns the bot to the menu and is lost:
+    the question has to be sent again.
+    """
+    return bool(_EXPIRED_RE.search(text))
 
 
 def _normalize(address: str) -> str:

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.2
+
+- DTEK Telegram bot: after a pause the bot only returns to its menu and loses the first message, so every scheduled question failed. The question is now sent again when the bot wakes up.
+- An answer that is not recognised is written to the log.
+
 ## 0.10.1
 
 - Sensors of the next outage (type, start, end, duration, countdowns) were unavailable after a restart during emergency shutdowns, when planned outages were known too: an all-day event could not be compared with one that has an exact time.
