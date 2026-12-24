@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.4
+
+- DTEK Telegram bot: every section of the bot takes only its own buttons, so a question asked from the section of requests got no answer. The integration now always opens the menu first.
+- The bot changes the order of the words of a street from answer to answer; the address is now recognised in any order. The house still has to match completely.
+- An outage named by the bot is shown even when its question was not seen.
+
 ## 0.10.3
 
 - **Request** of the DTEK Telegram bot has the attributes `status`, `address` and `created` from the section «Перевірити статус заявки».

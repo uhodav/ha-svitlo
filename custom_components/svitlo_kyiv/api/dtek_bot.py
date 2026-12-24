@@ -31,12 +31,15 @@ ALLOWED_UPDATES = ["business_connection", "business_message"]
 UPDATES_LIMIT = 100
 
 # Buttons of the bot of DTEK (their exact texts)
+TEXT_MENU = "\N{TRIGRAM FOR HEAVEN} Меню"
 TEXT_OUTAGES = "\N{ELECTRIC LIGHT BULB}Можливі відключення"
 TEXT_REQUEST_STATUS = (
     "Перевірити статус заявки\N{RIGHT-POINTING MAGNIFYING GLASS}"
 )
 TEXT_REQUEST_POWER = "Відсутність електроенергії"
-QUERY_TEXTS = frozenset({TEXT_OUTAGES, TEXT_REQUEST_STATUS, TEXT_REQUEST_POWER})
+QUERY_TEXTS = frozenset(
+    {TEXT_MENU, TEXT_OUTAGES, TEXT_REQUEST_STATUS, TEXT_REQUEST_POWER}
+)
 
 TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{30,}")
 _OUTAGE_RE = re.compile(
@@ -64,7 +67,8 @@ _NOISE_RE = re.compile(
 )
 
 
-_EXPIRED_RE = re.compile(r"час очікування вичерпано", re.IGNORECASE)
+# House at the end of an address: 8, 8Г, 8 г, 12/3, 12/3А
+_HOUSE_RE = re.compile(r"\d+(?:\s*/\s*\d+)?(?:[\s-]*[^\W\d_])?\s*$")
 
 
 class DtekBotError(Exception):
@@ -167,30 +171,26 @@ def is_noise(text: str) -> bool:
     return bool(_NOISE_RE.search(text)) and parse_request(text) is None
 
 
-def is_expired(text: str) -> bool:
-    """
-    Return whether the bot only woke up after a pause.
-
-    The first message after a pause returns the bot to the menu and is lost:
-    the question has to be sent again.
-    """
-    return bool(_EXPIRED_RE.search(text))
-
-
-def _normalize(address: str) -> str:
-    """'вул. Прикладна, 1 А' -> 'вулприкладна1а'."""
-    return re.sub(r"[\W_]+", "", address.casefold())
+def _split_address(address: str) -> tuple[set[str], str] | None:
+    """'м. Київ, вул. Прикладна, 1 А' -> ({'м', 'київ', 'вул', 'прикладна'}, '1а')."""
+    match = _HOUSE_RE.search(address.casefold())
+    if match is None:
+        return None
+    words = set(re.findall(r"\w+", address.casefold()[: match.start()]))
+    return words, re.sub(r"[\s-]+", "", match.group())
 
 
 def is_same_address(answer: str, address: str) -> bool:
     """
     Return whether the answer names the address (street and house).
 
-    The bot adds the city in front; the house must match completely, so 8 is
-    not 8Г.
+    The bot adds the city and changes the order of the words of a street from
+    answer to answer. The house must match completely, so 8 is not 8Г.
     """
-    wanted = _normalize(address)
-    return bool(wanted) and _normalize(answer).endswith(wanted)
+    named, wanted = _split_address(answer), _split_address(address)
+    if named is None or wanted is None:
+        return False
+    return bool(wanted[0]) and wanted[0] <= named[0] and wanted[1] == named[1]
 
 
 def find_outage(outages: Iterable[BotOutage], address: str) -> BotOutage | None:

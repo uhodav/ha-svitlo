@@ -18,6 +18,7 @@ from homeassistant.util import dt as dt_utils
 
 from ..api.dtek_bot import (
     QUERY_TEXTS,
+    TEXT_MENU,
     TEXT_OUTAGES,
     TEXT_REQUEST_POWER,
     TEXT_REQUEST_STATUS,
@@ -30,7 +31,6 @@ from ..api.dtek_bot import (
     DtekBotTokenError,
     TelegramBotApi,
     find_outage,
-    is_expired,
     is_noise,
     parse_outage,
     parse_request,
@@ -59,8 +59,8 @@ ANSWER_TIMEOUT = 45
 STEP_TIMEOUT = 20
 # The bot answers with several messages: wait for the last one
 ANSWER_QUIET = 8
-# After waking up the bot also sends its menu
-WAKE_UP_DELAY = 3
+# After a pause the bot sends one more message before its menu
+MENU_DELAY = 3
 OWN_ECHO = datetime.timedelta(seconds=60)
 
 
@@ -137,8 +137,6 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         self._answers: list[str] | None = None
         self._answers_date: datetime.datetime | None = None
         self._answered = asyncio.Event()
-        # The bot woke up after a pause and lost the question
-        self._expired = asyncio.Event()
         self._cancel_commit: CALLBACK_TYPE | None = None
         # The step of the dialogue that waits for the next message
         self._step: asyncio.Future[str] | None = None
@@ -237,6 +235,13 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
             # A reading section is no dialogue to protect; besides, the own
             # question from before a restart looks like one of the user
             self._user_active_at = date
+        if self._answers and self._answers_date and self._answers_date >= date:
+            # Telegram gave the question after its answer
+            return
+        if self._cancel_commit is not None:
+            # The next question: the answer to the last one is complete
+            self._drop_commit()
+            self._commit_answers(date)
         if text == TEXT_OUTAGES:
             self._start_answers()
         else:
@@ -255,8 +260,9 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
 
         if self._step is not None and not self._step.done():
             self._step.set_result(text)
-        if is_expired(text):
-            self._expired.set()
+        if self._answers is None and outage is not None:
+            # An outage is clear even when its question was not seen
+            self._start_answers()
         if self._answers is not None and request is None:
             self._answers.append(text)
             self._answers_date = date
@@ -273,7 +279,6 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         self._drop_commit()
         self._answers = []
         self._answered.clear()
-        self._expired.clear()
 
     @callback
     def _drop_commit(self) -> None:
@@ -321,22 +326,15 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
             self._step = None
 
     async def _ask_outages(self) -> None:
-        """Ask about outages; once again if the question only woke the bot up."""
+        """
+        Ask about outages from the main menu.
+
+        Every section of the bot takes only its own buttons, and after a pause
+        the first message is lost, so the menu is always opened first.
+        """
         self._start_answers()
-        await self._send(TEXT_OUTAGES)
-        async with asyncio.timeout(ANSWER_TIMEOUT):
-            waiters = [
-                asyncio.ensure_future(event.wait())
-                for event in (self._answered, self._expired)
-            ]
-            try:
-                await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
-            finally:
-                for waiter in waiters:
-                    waiter.cancel()
-        if self._answered.is_set():
-            return
-        await asyncio.sleep(WAKE_UP_DELAY)
+        await self._send_step(TEXT_MENU)
+        await asyncio.sleep(MENU_DELAY)
         self._start_answers()
         await self._send(TEXT_OUTAGES)
         async with asyncio.timeout(ANSWER_TIMEOUT):
