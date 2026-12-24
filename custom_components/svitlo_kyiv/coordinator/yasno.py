@@ -22,7 +22,9 @@ from ..api.dtek_address import (
 from ..api.outage_data_ua import OutageDataUaApi
 from ..api.yasno import YasnoApi
 from .account import YasnoAccountCoordinator
+from .dtek_bot import DtekBotCoordinator
 from ..const import (
+    CONF_BOT_TOKEN,
     CONF_CSRF_COOKIE,
     CONF_CSRF_TOKEN,
     CONF_GROUP,
@@ -164,6 +166,9 @@ class YasnoCoordinator(DataUpdateCoordinator):
         # Personal account of Yasno (optional), set up by async_setup_entry
         self.account_coordinator: YasnoAccountCoordinator | None = None
 
+        # Telegram bot of DTEK (optional), set up by async_setup_entry
+        self.bot_coordinator: DtekBotCoordinator | None = None
+
         # Initialize API and resolve IDs
         self.api = YasnoApi()
         # Note: We'll resolve IDs and update API during first data update
@@ -282,7 +287,7 @@ class YasnoCoordinator(DataUpdateCoordinator):
                     "paste a new request in the integration settings"
                 )
             self.address_auth_failed = True
-            self.config_entry.async_start_reauth(self.hass)
+            self._ask_new_request()
             return
         self.address_auth_failed = False
         since = self.address_api.captcha_since
@@ -300,6 +305,11 @@ class YasnoCoordinator(DataUpdateCoordinator):
                 since,
             )
             self._captcha_reauth_started = True
+            self._ask_new_request()
+
+    def _ask_new_request(self) -> None:
+        """Ask for a new request, unless the bot of DTEK gives the same data."""
+        if not self.config_entry.data.get(CONF_BOT_TOKEN):
             self.config_entry.async_start_reauth(self.hass)
 
     @property

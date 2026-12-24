@@ -41,6 +41,19 @@ ADDRESS_KEYS: Final = (
     CONF_IMPERVA_COOKIES,
 )
 
+# Telegram bot of DTEK (optional), asked through the own bot of the user: its
+# token, its connection to the account of the user, the chat and the address
+CONF_BOT_TOKEN: Final = "bot_token"  # noqa: S105
+CONF_BOT_CONNECTION_ID: Final = "bot_connection_id"
+CONF_BOT_CHAT_ID: Final = "bot_chat_id"
+CONF_BOT_ADDRESS: Final = "bot_address"
+BOT_KEYS: Final = (
+    CONF_BOT_TOKEN,
+    CONF_BOT_CONNECTION_ID,
+    CONF_BOT_CHAT_ID,
+    CONF_BOT_ADDRESS,
+)
+
 # Provider types
 PROVIDER_TYPE_YASNO: Final = "yasno"
 

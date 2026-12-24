@@ -70,6 +70,25 @@ The CSRF pair is stored in the entry like a password and is removed from the dia
 
 The website is behind Imperva and sometimes answers with a captcha page. Then the integration asks again in 30 minutes, 1 hour, then every 2 hours (the captcha usually goes away by itself within hours and the saved request works again); the Imperva cookies of the pasted request (`visid_incap_*`, `incap_ses_*`) are sent too, so the captcha appears less often. If the captcha lasts 24 hours, Home Assistant asks for a new request («Re-authentication required»). Without data for 2 hours **House electricity** shows `normal` with the attribute `stale: true` (the last known outage may be over long ago); attributes `captcha_since` and `next_request` show the state of the captcha.
 
+## DTEK Telegram bot (optional)
+
+The official bot of DTEK Kyiv grids, `@DTEKKyivskielectromerezhibot`, tells about the outage of the address of your account and about your requests. The integration asks it through **your own** bot. Telegram lets you connect a bot to your account for chosen chats only (Chat Automation, no Premium needed), so Home Assistant gets access to this one chat and stores only the token of that bot.
+
+1. Use the bot of DTEK yourself first: your account (address) must be added there.
+2. In `@BotFather` create a **new** bot (not one that another program or integration reads) and turn on **Secretary Mode** and **Bot-to-Bot Communication Mode**.
+3. Telegram → **Settings → My Account → Edit → Chat Automation**: add your bot, **Only Selected Chats** → the bot of DTEK, allow **Reply to Messages** only.
+4. In the chat with the bot of DTEK press «💡Можливі відключення» and wait for the answer.
+5. **Options → DTEK Telegram bot**: paste the token, enter the street and the house as the bot writes them (e.g. `вул. Прикладна, 1А`). Leave both fields empty there to remove the bot.
+
+Entities (device «DTEK: Telegram bot»):
+
+- **House outage** - `emergency` / `planned` / `stabilization` / `other`; attributes `reason`, `start`, `end`, `other_addresses`, `last_reply`, `last_success`. `unknown` - the bot did not name your address: this is not a promise that there is electricity. Unavailable without an answer for 2 hours.
+- **Outage start**, **Estimated restoration** - timestamps.
+- **Request** - `open` / `none`; attributes `number`, `message`, `message_date`. The news the bot sends by itself arrive at once.
+- **Last message**, **Bot status** (diagnostic), button **Ask the DTEK bot**.
+
+The questions are seen in your chat with the bot. Home Assistant only reads information and never files requests. For 10 minutes after you used the chat it writes nothing there. Telegram lets a bot write only to a chat with a message of the last 24 hours: after a longer pause (**Bot status** - no access to the chat) press «💡Можливі відключення» once yourself.
+
 ## Yasno personal account (optional)
 
 Amount to pay and meter readings by the number of the Yasno personal account (the supplier of Kyiv) - the same data as in the YasnoMobile app. Only the number is needed: no login, nothing to renew. Enter it at the **Yasno personal account** step of the setup or in **Options → Yasno personal account** (clear the field there to stop tracking the account).
@@ -166,6 +185,20 @@ If the old integration still runs, the log says which entities could not be move
 Сутності адреси: **Електрика в будинку** (`normal` / `emergency` / `planned` / `stabilization` / `other`, атрибути `reason`, `start`, `end`, `groups`, `dtek_updated_on`, `last_success`), **Початок відключення будинку**, **Орієнтовне відновлення в будинку**. Календар показує аварійні та планові роботи будинку з точним часом. CSRF-пара зберігається як пароль і прибирається з діагностики.
 
 Сайт закритий Imperva і інколи відповідає сторінкою з капчею. Тоді інтеграція питає знову через 30 хвилин, годину, далі кожні 2 години (капча зазвичай минає сама за кілька годин, і збережений запит знову працює); cookies Imperva зі вставленого запиту (`visid_incap_*`, `incap_ses_*`) теж надсилаються, тож капча з'являється рідше. Якщо капча триває 24 години, Home Assistant попросить новий запит («Потрібна повторна автентифікація»). Без даних 2 години **Електрика в будинку** показує `normal` з атрибутом `stale: true` (останнє відоме відключення могло давно закінчитись); атрибути `captcha_since` і `next_request` показують стан капчі.
+
+## Telegram-бот ДТЕК (необов'язково)
+
+Офіційний бот ДТЕК Київські електромережі, `@DTEKKyivskielectromerezhibot`, повідомляє про відключення за адресою вашого рахунку та про ваші заявки. Інтеграція питає його через **вашого власного** бота. Telegram дозволяє підключити бота до акаунта лише для вибраних чатів (Автоматизація чатів, Premium не потрібен), тож Home Assistant має доступ тільки до цього чату й зберігає лише токен вашого бота.
+
+1. Спершу скористайтеся ботом ДТЕК самі: у ньому має бути доданий ваш рахунок (адреса).
+2. У `@BotFather` створіть **нового** бота (не того, якого вже читає інша програма або інтеграція) й увімкніть **Secretary Mode** та **Bot-to-Bot Communication Mode**.
+3. Telegram → **Налаштування → Мій акаунт → Змінити → Автоматизація чатів**: додайте свого бота, **лише вибрані чати** → бот ДТЕК, дозвольте тільки **Reply to Messages**.
+4. У чаті з ботом ДТЕК натисніть «💡Можливі відключення» і дочекайтеся відповіді.
+5. **Параметри → Telegram-бот ДТЕК**: вставте токен, вкажіть вулицю й будинок так, як їх пише бот (наприклад `вул. Прикладна, 1А`). Щоб прибрати бота, залиште там обидва поля порожніми.
+
+Пристрій «ДТЕК: Telegram-бот»: **Відключення будинку** (`emergency` / `planned` / `stabilization` / `other`, атрибути `reason`, `start`, `end`, `other_addresses`, `last_reply`, `last_success`; `unknown` - бот не назвав вашу адресу, це не гарантує, що світло є; без відповіді 2 години - недоступний), **Початок відключення**, **Орієнтовне відновлення**, **Заявка** (`open` / `none`, атрибути `number`, `message`, `message_date`), **Останнє повідомлення**, **Стан бота**, кнопка **Запитати бота ДТЕК**.
+
+Запити видно у вашому чаті з ботом. Home Assistant лише читає інформацію й ніколи не подає заявок. Протягом 10 хвилин після того, як ви користувалися чатом, він туди не пише. Telegram дозволяє боту писати лише в чат, де було повідомлення за останні 24 години: після довшої перерви (**Стан бота** - немає доступу до чату) один раз натисніть «💡Можливі відключення» самі.
 
 ## Особовий рахунок Yasno (необов'язково)
 

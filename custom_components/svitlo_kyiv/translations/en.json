@@ -86,10 +86,11 @@
     "step": {
       "init": {
         "title": "Svitlo Kyiv",
-        "description": "What can be set:\n\n- **Update interval** - how often the outage schedule of your group (Yasno) is checked.\n- **Yasno personal account** - amount to pay, recommended amount, meter readings and submitting them. Only the account number is needed. Now: {account}.\n- **House outage (DTEK website)** - emergency and planned works of your very house, with the reason and estimated restoration. Neither Yasno nor the account has this data - only the DTEK website, so a request copied from the browser (cURL) is needed. Now: {house}.",
+        "description": "What can be set:\n\n- **Update interval** - how often the outage schedule of your group (Yasno) is checked.\n- **Yasno personal account** - amount to pay, recommended amount, meter readings and submitting them. Only the account number is needed. Now: {account}.\n- **DTEK Telegram bot** - emergency outage of your house (reason, start, estimated restoration) and the state of your request. HA asks the chat bot of DTEK through your own bot; no captcha, no cURL. Now: {bot}.\n- **House outage (DTEK website)** - emergency and planned works of your very house, with the reason and estimated restoration. Neither Yasno nor the account has this data - only the DTEK website, so a request copied from the browser (cURL) is needed. Now: {house}.",
         "menu_options": {
           "settings": "Schedule update interval",
           "account": "Yasno personal account",
+          "bot": "DTEK Telegram bot",
           "address": "House outage (DTEK website)"
         }
       },
@@ -130,6 +131,18 @@
         "data_description": {
           "account_number": "Digits only, as on the bill"
         }
+      },
+      "bot": {
+        "title": "DTEK Telegram bot",
+        "description": "HA asks {dtek_bot} every 30 minutes through **your own** bot, connected to this chat only. It has no access to other chats. HA never files requests.\n\n1. In @BotFather create a new bot and turn on **Secretary Mode** and **Bot-to-Bot Communication Mode**.\n2. Telegram → Settings → My Account → Edit → **Chat Automation**: add your bot, choose **Only Selected Chats** → {dtek_bot}, allow **Reply to Messages**.\n3. In the chat {dtek_bot} press «{button}» yourself and wait for the answer.\n4. Paste the token of the bot below.\n\nDo not use a bot that another program or integration already reads. Leave both fields empty to remove the bot.",
+        "data": {
+          "bot_token": "Token of your bot",
+          "bot_address": "Address of the house"
+        },
+        "data_description": {
+          "bot_token": "From @BotFather. When the bot is already set up, an empty field keeps the saved token.",
+          "bot_address": "Street and house as the DTEK bot writes them, for example «вул. Прикладна, 1А». Without the flat. Outages of other addresses are not shown as yours."
+        }
       }
     },
     "error": {
@@ -141,7 +154,15 @@
       "invalid_account": "The account number must contain digits only.",
       "account_not_found": "Yasno does not know this personal account.",
       "cannot_connect_yasno": "Yasno does not answer. Try again later.",
-      "captcha_dtek": "The DTEK website works, but it has just shown Home Assistant a \"are you a robot\" check (Imperva), so the houses could not be read. The browser is fine - only HA sees the check. Wait a few minutes, reload the outage page in the browser, copy the `ajax` request again and paste it."
+      "captcha_dtek": "The DTEK website works, but it has just shown Home Assistant a \"are you a robot\" check (Imperva), so the houses could not be read. The browser is fine - only HA sees the check. Wait a few minutes, reload the outage page in the browser, copy the `ajax` request again and paste it.",
+      "invalid_token": "Telegram does not accept this token. Copy it from @BotFather again.",
+      "invalid_address": "Enter the street and the house number, for example «вул. Прикладна, 1А».",
+      "bot_no_messages": "Your bot has not seen messages of the chat with the DTEK bot yet. Check that Chat Automation includes this very chat, press «💡Можливі відключення» in it, wait for the answer and submit the form again.",
+      "bot_several_connections": "Your bot is connected to several Telegram accounts. Keep only yours or create a new bot.",
+      "bot_disconnected": "The bot is disconnected from your Telegram account. Connect it again. If it is already set up here, clear both fields first and then add it anew.",
+      "bot_no_reply_right": "The bot may not reply in the chat. Allow Reply to Messages for it in Chat Automation.",
+      "bot_conflict": "Another program already reads this bot or it has a webhook. Create a separate bot for HA.",
+      "cannot_connect_telegram": "Telegram does not answer or rejected the request. See the log of HA."
     }
   },
   "device": {
@@ -150,6 +171,9 @@
     },
     "account": {
       "name": "Yasno: account {account}"
+    },
+    "dtek_bot": {
+      "name": "DTEK: Telegram bot"
     }
   },
   "entity": {
@@ -255,11 +279,51 @@
       },
       "account_meter_single": {
         "name": "Meter reading"
+      },
+      "bot_outage": {
+        "name": "House outage",
+        "state": {
+          "emergency": "Emergency",
+          "planned": "Planned",
+          "stabilization": "Stabilization",
+          "other": "Other"
+        }
+      },
+      "bot_outage_start": {
+        "name": "Outage start"
+      },
+      "bot_outage_end": {
+        "name": "Estimated restoration"
+      },
+      "bot_request": {
+        "name": "Request",
+        "state": {
+          "open": "Open",
+          "none": "No open requests"
+        }
+      },
+      "bot_last_message": {
+        "name": "Last message"
+      },
+      "bot_status": {
+        "name": "Bot status",
+        "state": {
+          "ok": "Works",
+          "no_answer": "The DTEK bot did not answer",
+          "chat_closed": "No access to the chat",
+          "disconnected": "Disconnected in Telegram",
+          "token_rejected": "Token rejected",
+          "conflict": "Another program reads the bot",
+          "telegram_error": "Telegram error"
+        }
       }
     },
     "button": {
       "update_schedule": {
         "name": "Update schedule"
+      },
+      "bot_ask": {
+        "name": "Ask the DTEK bot"
       }
     }
   },
@@ -286,6 +350,9 @@
     },
     "meter_readings_rejected": {
       "message": "Yasno did not accept the readings: {error}"
+    },
+    "bot_chat_busy": {
+      "message": "You have just used the chat with the DTEK bot. HA does not break your dialogue and asks later. Try again in 10 minutes."
     }
   },
   "services": {

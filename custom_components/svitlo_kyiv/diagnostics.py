@@ -10,6 +10,9 @@ from homeassistant.util import dt as dt_utils
 from .const import (
     CONF_ACCOUNT_ID,
     CONF_ACCOUNT_NUMBER,
+    CONF_BOT_CHAT_ID,
+    CONF_BOT_CONNECTION_ID,
+    CONF_BOT_TOKEN,
     CONF_CSRF_COOKIE,
     CONF_CSRF_TOKEN,
     CONF_IMPERVA_COOKIES,
@@ -21,10 +24,13 @@ if TYPE_CHECKING:
 
     from .coordinator.yasno import YasnoCoordinator
 
-# The CSRF pair of the DTEK website works like a password
+# The CSRF pair of the DTEK website and the bot token work like a password
 TO_REDACT = {
     CONF_ACCOUNT_ID,
     CONF_ACCOUNT_NUMBER,
+    CONF_BOT_CHAT_ID,
+    CONF_BOT_CONNECTION_ID,
+    CONF_BOT_TOKEN,
     CONF_CSRF_COOKIE,
     CONF_CSRF_TOKEN,
     CONF_IMPERVA_COOKIES,
@@ -79,5 +85,14 @@ async def async_get_config_entry_diagnostics(
             "house_data": address.house_data,
         }
         if (address := coordinator.address_api)
+        else None,
+        "dtek_bot": {
+            "status": bot.status,
+            "last_success": bot.last_success,
+            "last_reply": bot.last_reply,
+            "outage": bot.outage,
+            "request": bot.request,
+        }
+        if (bot := coordinator.bot_coordinator)
         else None,
     }

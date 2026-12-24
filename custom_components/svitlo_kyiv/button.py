@@ -4,12 +4,17 @@ from homeassistant.components.button import ButtonEntity, ButtonEntityDescriptio
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .bot_entity import BotEntity
 from .const import DOMAIN, LEGACY_BUTTON_UNIQUE_ID
+from .coordinator.dtek_bot import DtekBotCoordinator
 from .coordinator.yasno import YasnoCoordinator
 from .entity import IntegrationEntity
+
+ASK_BOT_KEY = "bot_ask"
 
 
 async def async_setup_entry(
@@ -35,7 +40,39 @@ async def async_setup_entry(
             config_entry_id=config_entry.entry_id,
         )
 
-    async_add_entities([button])
+    entities: list[ButtonEntity] = [button]
+    if coordinator.bot_coordinator is not None:
+        entities.append(AskBotButton(coordinator.bot_coordinator))
+    elif entity_id := registry.async_get_entity_id(
+        "button", DOMAIN, f"{config_entry.entry_id}-{ASK_BOT_KEY}"
+    ):
+        registry.async_remove(entity_id)
+
+    async_add_entities(entities)
+
+
+class AskBotButton(BotEntity, ButtonEntity):
+    """Ask the Telegram bot of DTEK right now."""
+
+    _attr_translation_key = ASK_BOT_KEY
+    _attr_icon = "mdi:message-question"
+
+    def __init__(self, coordinator: DtekBotCoordinator) -> None:
+        """Initialize the button."""
+        super().__init__(coordinator, ASK_BOT_KEY)
+
+    @property
+    def available(self) -> bool:
+        """The button works even when the last question failed."""
+        return True
+
+    async def async_press(self) -> None:
+        """Ask about outages, unless the user or the timer has just done it."""
+        if self.coordinator.is_user_active:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="bot_chat_busy"
+            )
+        await self.coordinator.async_request_refresh()
 
 
 class UpdateScheduleButton(IntegrationEntity, ButtonEntity):

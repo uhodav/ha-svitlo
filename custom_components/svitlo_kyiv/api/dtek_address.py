@@ -153,7 +153,7 @@ def _parse_datetime(value: str | None) -> datetime.datetime | None:
     return naive.replace(tzinfo=KYIV_TZ)
 
 
-def _kind(reason: str) -> AddressOutageKind:
+def outage_kind(reason: str) -> AddressOutageKind:
     """Kind of the outage by its reason text."""
     text = reason.lower()
     if "авар" in text or "екстр" in text:
@@ -177,7 +177,7 @@ def parse_house(house: dict) -> AddressOutage:
     if not (reason or start or end or outage_type):
         kind = AddressOutageKind.NORMAL
     else:
-        kind = _kind(reason)
+        kind = outage_kind(reason)
     return AddressOutage(kind, reason or None, start, end, outage_type, groups)
 
 

@@ -12,6 +12,7 @@ from homeassistant.helpers import entity_registry as er
 from .const import (
     CONF_ACCOUNT_ID,
     CONF_ACCOUNT_NUMBER,
+    CONF_BOT_TOKEN,
     CONF_GROUP,
     CONF_MIGRATED_FROM,
     CONF_PROVIDER_TYPE,
@@ -21,6 +22,7 @@ from .const import (
     PROVIDER_TYPE_YASNO,
 )
 from .coordinator.account import YasnoAccountCoordinator
+from .coordinator.dtek_bot import DtekBotCoordinator
 from .coordinator.yasno import YasnoCoordinator
 from .services import async_setup_services
 
@@ -91,9 +93,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 entry, data={**entry.data, CONF_ACCOUNT_ID: account.api.account_id}
             )
 
+    # Telegram bot of DTEK (optional): the first question is asked in the
+    # background, its answer takes up to a minute
+    if entry.data.get(CONF_BOT_TOKEN):
+        coordinator.bot_coordinator = DtekBotCoordinator(hass, entry)
+
     entry.runtime_data = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if coordinator.bot_coordinator is not None:
+        coordinator.bot_coordinator.async_start()
+        entry.async_create_background_task(
+            hass,
+            coordinator.bot_coordinator.async_refresh(),
+            f"{DOMAIN} DTEK bot first question",
+        )
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
 

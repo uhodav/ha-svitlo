@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.10.0
+
+The outage of your house without the captcha of the DTEK website: from the official Telegram bot of DTEK Kyiv grids.
+
+- New item of the options: **DTEK Telegram bot**. Home Assistant asks `@DTEKKyivskielectromerezhibot` every 30 minutes through your own bot, connected to your Telegram account for this one chat only (Chat Automation). No access to other chats, no cURL.
+- New device with **House outage** (reason, start, estimated restoration), **Outage start**, **Estimated restoration**, **Request** (state and last message of your request about no electricity), **Last message**, **Bot status** and the button **Ask the DTEK bot**.
+- Only an outage of your address is shown as yours. When the bot names other addresses only, the state is unknown, not «no outage».
+- Home Assistant only reads: it never files requests, and it does not write to the chat for 10 minutes after you used it.
+- With the bot set up the integration does not ask for a new cURL request any more.
+
 ## 0.9.2
 
 A request pasted from the browser was often refused with «The DTEK website does not answer», while the website worked: Imperva had shown Home Assistant a captcha page, and that was reported as no answer.

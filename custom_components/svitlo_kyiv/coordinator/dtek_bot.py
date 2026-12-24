@@ -1,0 +1,355 @@
+"""Coordinator of the Telegram bot of DTEK: outage of the house, the request."""
+
+from __future__ import annotations
+
+import asyncio
+import datetime
+import logging
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_utils
+
+from ..api.dtek_bot import (
+    TEXT_OUTAGES,
+    TEXT_REQUEST_POWER,
+    TEXT_REQUEST_STATUS,
+    UPDATES_LIMIT,
+    BotOutage,
+    BotRequest,
+    DtekBotChatError,
+    DtekBotConflictError,
+    DtekBotError,
+    DtekBotTokenError,
+    TelegramBotApi,
+    find_outage,
+    is_noise,
+    parse_outage,
+    parse_request,
+)
+from ..const import (
+    CONF_BOT_ADDRESS,
+    CONF_BOT_CHAT_ID,
+    CONF_BOT_CONNECTION_ID,
+    CONF_BOT_TOKEN,
+    DOMAIN,
+)
+
+LOGGER = logging.getLogger(__name__)
+
+# Telegram lets the own bot write only to a chat with a message of the last 24
+# hours: regular questions also keep the chat open
+BOT_UPDATE_INTERVAL = datetime.timedelta(minutes=30)
+# Without an answer for so long the outage is not shown any more
+BOT_STALE = datetime.timedelta(hours=2)
+# The user is in the chat (readings, a request): do not break their dialogue
+USER_ACTIVE = datetime.timedelta(minutes=10)
+
+LONG_POLL = 50
+RETRY_DELAY = 30
+ANSWER_TIMEOUT = 45
+STEP_TIMEOUT = 20
+# The bot answers with several messages: wait for the last one
+ANSWER_QUIET = 8
+OWN_ECHO = datetime.timedelta(seconds=60)
+
+
+class DtekBotStatus(StrEnum):
+    """Can the bot of DTEK be asked."""
+
+    OK = "ok"
+    NO_ANSWER = "no_answer"
+    CHAT_CLOSED = "chat_closed"
+    DISCONNECTED = "disconnected"
+    TOKEN_REJECTED = "token_rejected"  # noqa: S105
+    CONFLICT = "conflict"
+    TELEGRAM_ERROR = "telegram_error"
+
+
+@dataclass(frozen=True)
+class BotMessage:
+    """Message of the bot of DTEK worth showing."""
+
+    text: str
+    date: datetime.datetime
+
+
+def _status_of(err: DtekBotError) -> DtekBotStatus:
+    """Status for an error."""
+    if isinstance(err, DtekBotTokenError):
+        return DtekBotStatus.TOKEN_REJECTED
+    if isinstance(err, DtekBotConflictError):
+        return DtekBotStatus.CONFLICT
+    if isinstance(err, DtekBotChatError):
+        return DtekBotStatus.CHAT_CLOSED
+    return DtekBotStatus.TELEGRAM_ERROR
+
+
+class DtekBotCoordinator(DataUpdateCoordinator[None]):
+    """
+    Ask the bot of DTEK and listen to its messages.
+
+    Every message of the chat comes through one listener, so the questions of
+    the user and the news about the request update the sensors too.
+    """
+
+    config_entry: ConfigEntry
+
+    def __init__(self, hass: HomeAssistant, config_entry: ConfigEntry) -> None:
+        """Initialize the coordinator."""
+        super().__init__(
+            hass,
+            LOGGER,
+            name=f"{DOMAIN} DTEK bot",
+            update_interval=BOT_UPDATE_INTERVAL,
+            config_entry=config_entry,
+        )
+        data = config_entry.data
+        self.api = TelegramBotApi(async_get_clientsession(hass), data[CONF_BOT_TOKEN])
+        self.address: str = data[CONF_BOT_ADDRESS]
+        self._connection_id: str = data[CONF_BOT_CONNECTION_ID]
+        self._chat_id: int = data[CONF_BOT_CHAT_ID]
+
+        self.status = DtekBotStatus.NO_ANSWER
+        self.outage: BotOutage | None = None
+        self.other_addresses: list[str] = []
+        self.last_reply: str | None = None
+        self.last_success: datetime.datetime | None = None
+        self.request: BotRequest | None = None
+        self.request_message: BotMessage | None = None
+        self.last_message: BotMessage | None = None
+
+        self._ask_lock = asyncio.Lock()
+        self._offset: int | None = None
+        # Set when the messages received before the start are processed
+        self._caught_up = asyncio.Event()
+        # Answers to the last question about outages; None - another section
+        self._answers: list[str] | None = None
+        self._answers_date: datetime.datetime | None = None
+        self._answered = asyncio.Event()
+        self._cancel_commit: CALLBACK_TYPE | None = None
+        # The step of the dialogue that waits for the next message
+        self._step: asyncio.Future[str] | None = None
+        self._own_text: tuple[str, datetime.datetime] | None = None
+        self._user_active_at: datetime.datetime | None = None
+
+    @property
+    def is_stale(self) -> bool:
+        """The last answer about outages is too old to be shown."""
+        return (
+            self.last_success is None
+            or dt_utils.utcnow() - self.last_success >= BOT_STALE
+        )
+
+    @property
+    def is_user_active(self) -> bool:
+        """The user has just used the chat."""
+        return (
+            self._user_active_at is not None
+            and dt_utils.utcnow() - self._user_active_at < USER_ACTIVE
+        )
+
+    @callback
+    def async_start(self) -> None:
+        """Listen to the chat until the entry is unloaded."""
+        self.config_entry.async_create_background_task(
+            self.hass, self._listen(), f"{DOMAIN} DTEK bot listener"
+        )
+        self.config_entry.async_on_unload(self._drop_commit)
+
+    async def _listen(self) -> None:
+        """Receive the updates of the own bot."""
+        while True:
+            try:
+                updates = await self.api.get_updates(
+                    self._offset, LONG_POLL if self._caught_up.is_set() else 0
+                )
+            except DtekBotError as err:
+                status = _status_of(err)
+                if status != self.status:
+                    LOGGER.warning("Telegram does not give the updates: %s", err)
+                    self._set_status(status)
+                await asyncio.sleep(RETRY_DELAY)
+                continue
+            for update in updates:
+                self._offset = update["update_id"] + 1
+                try:
+                    self._handle_update(update)
+                except (KeyError, TypeError, ValueError):
+                    LOGGER.exception("Unexpected update of Telegram")
+            if len(updates) < UPDATES_LIMIT:
+                self._caught_up.set()
+
+    @callback
+    def _set_status(self, status: DtekBotStatus) -> None:
+        """Change the status and show it."""
+        if status != self.status:
+            self.status = status
+            self.async_update_listeners()
+
+    @callback
+    def _handle_update(self, update: dict[str, Any]) -> None:
+        """Process one update; other accounts and chats are ignored."""
+        connection = update.get("business_connection")
+        if connection is not None:
+            if connection["id"] == self._connection_id:
+                self._set_status(
+                    DtekBotStatus.NO_ANSWER
+                    if connection.get("is_enabled")
+                    else DtekBotStatus.DISCONNECTED
+                )
+            return
+
+        message = update.get("business_message")
+        if (
+            message is None
+            or message.get("business_connection_id") != self._connection_id
+            or message["chat"]["id"] != self._chat_id
+        ):
+            return
+        text = message.get("text") or message.get("caption") or ""
+        date = dt_utils.utc_from_timestamp(message["date"])
+        if message["from"]["id"] == self._chat_id:
+            self._handle_answer(text, date)
+        else:
+            self._handle_question(text, date)
+
+    @callback
+    def _handle_question(self, text: str, date: datetime.datetime) -> None:
+        """Process a message to the bot of DTEK: of the user or the own one."""
+        own = self._own_text
+        if own is not None and own[0] == text and abs(date - own[1]) < OWN_ECHO:
+            self._own_text = None
+            return
+        self._user_active_at = date
+        if text == TEXT_OUTAGES:
+            self._start_answers()
+        else:
+            self._answers = None
+
+    @callback
+    def _handle_answer(self, text: str, date: datetime.datetime) -> None:
+        """Process a message of the bot of DTEK."""
+        outage = parse_outage(text)
+        request = parse_request(text) if outage is None else None
+        if request is not None:
+            self.request = request
+            self.request_message = BotMessage(text, date)
+        if outage is not None or request is not None:
+            self.last_message = BotMessage(text, date)
+
+        if self._step is not None and not self._step.done():
+            self._step.set_result(text)
+        if self._answers is not None and request is None:
+            self._answers.append(text)
+            self._answers_date = date
+            self._drop_commit()
+            self._cancel_commit = async_call_later(
+                self.hass, ANSWER_QUIET, self._commit_answers
+            )
+        if request is not None:
+            self.async_update_listeners()
+
+    @callback
+    def _start_answers(self) -> None:
+        """Collect the answers to a new question about outages."""
+        self._drop_commit()
+        self._answers = []
+        self._answered.clear()
+
+    @callback
+    def _drop_commit(self) -> None:
+        """Do not wait for the last answer any more."""
+        if self._cancel_commit is not None:
+            self._cancel_commit()
+            self._cancel_commit = None
+
+    @callback
+    def _commit_answers(self, _now: datetime.datetime) -> None:
+        """
+        Show the collected answers.
+
+        Without the address of the user among them the outage is unknown, not
+        absent: how the bot answers about several addresses is not known.
+        """
+        self._cancel_commit = None
+        answers = [text for text in self._answers or [] if not is_noise(text)]
+        if not answers:
+            # Only the menu: not an answer to the question
+            return
+        self._answers = None
+        outages = [o for o in map(parse_outage, answers) if o is not None]
+        self.outage = find_outage(outages, self.address)
+        self.other_addresses = [o.address for o in outages if o is not self.outage]
+        self.last_reply = "\n\n".join(answers)
+        self.last_success = self._answers_date
+        self.status = DtekBotStatus.OK
+        self._answered.set()
+        self.async_update_listeners()
+
+    async def _send(self, text: str) -> None:
+        """Send one of the reading questions."""
+        self._own_text = (text, dt_utils.utcnow())
+        await self.api.send_query(self._connection_id, self._chat_id, text)
+
+    async def _send_step(self, text: str) -> str:
+        """Send a question and return the next message of the bot."""
+        self._step = self.hass.loop.create_future()
+        try:
+            await self._send(text)
+            async with asyncio.timeout(STEP_TIMEOUT):
+                return await self._step
+        finally:
+            self._step = None
+
+    async def _ask_request(self) -> None:
+        """Ask for the state of the request about no electricity."""
+        self._answers = None
+        prompt = await self._send_step(TEXT_REQUEST_STATUS)
+        if "тип заявки" not in prompt.casefold():
+            # The bot is in another section: do not go on blindly
+            LOGGER.debug("Unexpected answer about the request")
+            return
+        text = await self._send_step(TEXT_REQUEST_POWER)
+        if self.request is None and not is_noise(text):
+            # Unknown wording: show the text, do not guess the state
+            self.request_message = BotMessage(text, dt_utils.utcnow())
+
+    async def _async_update_data(self) -> None:
+        """Ask about outages and, when it may be open, about the request."""
+        async with self._ask_lock:
+            try:
+                async with asyncio.timeout(ANSWER_TIMEOUT):
+                    await self._caught_up.wait()
+            except TimeoutError as err:
+                msg = "Telegram does not give the updates of the bot"
+                raise UpdateFailed(msg) from err
+            if self.is_user_active:
+                LOGGER.debug("The user is in the chat with the bot of DTEK: skipped")
+                return
+            self._start_answers()
+            try:
+                await self._send(TEXT_OUTAGES)
+                async with asyncio.timeout(ANSWER_TIMEOUT):
+                    await self._answered.wait()
+                # The bot tells about a filed request by itself, so without an
+                # open one there is nothing to ask
+                if self.request is None or self.request.open:
+                    await self._ask_request()
+            except DtekBotError as err:
+                self._answers = None
+                self.status = _status_of(err)
+                raise UpdateFailed(str(err)) from err
+            except TimeoutError as err:
+                self._answers = None
+                if not self._answered.is_set():
+                    self.status = DtekBotStatus.NO_ANSWER
+                    msg = "The bot of DTEK did not answer"
+                    raise UpdateFailed(msg) from err
+                LOGGER.debug("The bot of DTEK did not answer about the request")

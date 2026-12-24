@@ -12,7 +12,7 @@ from homeassistant.components.sensor import (
 from homeassistant.components.sensor.const import SensorDeviceClass, SensorStateClass
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.const import UnitOfEnergy
+from homeassistant.const import EntityCategory, UnitOfEnergy
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -20,8 +20,10 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .api.dtek_address import AddressOutageKind
 from .api.yasno_account import ZONES
+from .bot_entity import BotEntity
 from .const import DEVICE_MANUFACTURER, DOMAIN
 from .coordinator.account import YasnoAccountCoordinator
+from .coordinator.dtek_bot import BotMessage, DtekBotCoordinator, DtekBotStatus
 from .coordinator.yasno import YasnoCoordinator
 from .entity import IntegrationEntity
 from .models import ConnectivityState
@@ -387,6 +389,149 @@ def _account_entities(
     ]
 
 
+@dataclass(frozen=True, kw_only=True)
+class BotSensorDescription(SensorEntityDescription):
+    """Sensor of the Telegram bot of DTEK."""
+
+    val_func: Callable[[DtekBotCoordinator], Any]
+    attr_func: Callable[[DtekBotCoordinator], dict[str, Any]] | None = None
+    # Hidden while the last answer about outages is too old
+    needs_fresh: bool = False
+
+
+def _bot_outage_attributes(coordinator: DtekBotCoordinator) -> dict[str, Any]:
+    """Attributes of the outage of the house by the bot."""
+    outage = coordinator.outage
+    return {
+        "address": coordinator.address,
+        "reason": outage.reason if outage else None,
+        "start": outage.start if outage else None,
+        "end": outage.end if outage else None,
+        "other_addresses": coordinator.other_addresses,
+        "last_reply": coordinator.last_reply,
+        "last_success": coordinator.last_success,
+    }
+
+
+def _message_attributes(message: BotMessage | None) -> dict[str, Any]:
+    """Text and time of a message of the bot."""
+    return {
+        "message": message.text if message else None,
+        "message_date": message.date if message else None,
+    }
+
+
+BOT_SENSOR_TYPES: tuple[BotSensorDescription, ...] = (
+    BotSensorDescription(
+        key="bot_outage",
+        translation_key="bot_outage",
+        icon="mdi:home-lightning-bolt",
+        device_class=SensorDeviceClass.ENUM,
+        options=[
+            kind.value
+            for kind in AddressOutageKind
+            if kind is not AddressOutageKind.NORMAL
+        ],
+        val_func=lambda c: c.outage.kind.value if c.outage else None,
+        attr_func=_bot_outage_attributes,
+        needs_fresh=True,
+    ),
+    BotSensorDescription(
+        key="bot_outage_start",
+        translation_key="bot_outage_start",
+        icon="mdi:clock-start",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        val_func=lambda c: c.outage.start if c.outage else None,
+        needs_fresh=True,
+    ),
+    BotSensorDescription(
+        key="bot_outage_end",
+        translation_key="bot_outage_end",
+        icon="mdi:clock-end",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        val_func=lambda c: c.outage.end if c.outage else None,
+        needs_fresh=True,
+    ),
+    BotSensorDescription(
+        key="bot_request",
+        translation_key="bot_request",
+        icon="mdi:clipboard-text-clock",
+        device_class=SensorDeviceClass.ENUM,
+        options=["open", "none"],
+        val_func=lambda c: (
+            None if c.request is None else "open" if c.request.open else "none"
+        ),
+        attr_func=lambda c: {
+            "number": c.request.number if c.request else None,
+            **_message_attributes(c.request_message),
+        },
+    ),
+    BotSensorDescription(
+        key="bot_last_message",
+        translation_key="bot_last_message",
+        icon="mdi:message-text-clock",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        val_func=lambda c: c.last_message.date if c.last_message else None,
+        attr_func=lambda c: _message_attributes(c.last_message),
+    ),
+    BotSensorDescription(
+        key="bot_status",
+        translation_key="bot_status",
+        icon="mdi:robot",
+        device_class=SensorDeviceClass.ENUM,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        options=[status.value for status in DtekBotStatus],
+        val_func=lambda c: c.status.value,
+        attr_func=lambda c: {"last_success": c.last_success},
+    ),
+)
+
+
+class BotSensor(BotEntity, SensorEntity):
+    """Sensor of the Telegram bot of DTEK."""
+
+    entity_description: BotSensorDescription
+
+    def __init__(
+        self, coordinator: DtekBotCoordinator, description: BotSensorDescription
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(coordinator, description.key)
+        self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        """One failed question changes nothing: the last answer is kept."""
+        return not (self.entity_description.needs_fresh and self.coordinator.is_stale)
+
+    @property
+    def native_value(self) -> Any:
+        """Return the state of the sensor."""
+        return self.entity_description.val_func(self.coordinator)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the attributes of the sensor."""
+        if self.entity_description.attr_func is None:
+            return None
+        return self.entity_description.attr_func(self.coordinator)
+
+
+def _bot_entities(
+    hass: HomeAssistant, config_entry: ConfigEntry, coordinator: YasnoCoordinator
+) -> list[SensorEntity]:
+    """Sensors of the bot of DTEK; removes them without the bot."""
+    bot = coordinator.bot_coordinator
+    if bot is not None:
+        return [BotSensor(bot, description) for description in BOT_SENSOR_TYPES]
+    registry = er.async_get(hass)
+    for description in BOT_SENSOR_TYPES:
+        unique_id = f"{config_entry.entry_id}-{description.key}"
+        if entity_id := registry.async_get_entity_id("sensor", DOMAIN, unique_id):
+            registry.async_remove(entity_id)
+    return []
+
+
 def _format_last_schedule_request(dt_str):
     if not dt_str:
         return None
@@ -456,6 +601,7 @@ async def async_setup_entry(
     ]
     entities.append(LastScheduleRequestSensor(coordinator))
     entities.extend(_account_entities(hass, config_entry, coordinator))
+    entities.extend(_bot_entities(hass, config_entry, coordinator))
     async_add_entities(entities)
 
 

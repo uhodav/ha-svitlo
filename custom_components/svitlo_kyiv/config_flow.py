@@ -14,7 +14,8 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     NumberSelector,
     NumberSelectorConfig,
@@ -23,6 +24,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     TextSelector,
     TextSelectorConfig,
+    TextSelectorType,
 )
 
 from .api.dtek_address import (
@@ -34,6 +36,15 @@ from .api.dtek_address import (
     fetch_street,
     parse_credentials,
 )
+from .api.dtek_bot import (
+    DTEK_BOT_USERNAME,
+    TEXT_OUTAGES,
+    TOKEN_RE,
+    DtekBotConflictError,
+    DtekBotError,
+    DtekBotTokenError,
+    TelegramBotApi,
+)
 from .api.yasno import YasnoApi
 from .api.yasno_account import (
     YasnoAccountApi,
@@ -43,8 +54,13 @@ from .api.yasno_account import (
 from .const import (
     ACCOUNT_KEYS,
     ADDRESS_KEYS,
+    BOT_KEYS,
     CONF_ACCOUNT_ID,
     CONF_ACCOUNT_NUMBER,
+    CONF_BOT_ADDRESS,
+    CONF_BOT_CHAT_ID,
+    CONF_BOT_CONNECTION_ID,
+    CONF_BOT_TOKEN,
     CONF_CSRF_COOKIE,
     CONF_CSRF_TOKEN,
     CONF_GROUP,
@@ -72,6 +88,7 @@ LOGGER = logging.getLogger(__name__)
 CAPTCHA_RETRY_DELAY = 3
 
 REQUEST_SELECTOR = TextSelector(TextSelectorConfig(multiline=True))
+TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
 def _house_sort_key(house: str) -> tuple[int, str]:
@@ -118,6 +135,75 @@ async def validate_request(  # noqa: PLR0911
         )
     houses = sorted(data["data"], key=_house_sort_key)
     return {}, credentials, street, houses
+
+
+def _find_connection(
+    updates: list[dict], chat_id: int
+) -> tuple[str | None, dict[str, str]]:
+    """
+    Id of the connection of the own bot from its updates.
+
+    Anyone can connect the bot to their account, so only a connection that
+    showed a message of the chat with the bot of DTEK counts, and only one.
+    """
+    found = {
+        message["business_connection_id"]
+        for update in updates
+        if (message := update.get("business_message"))
+        and message["chat"]["id"] == chat_id
+        and message.get("business_connection_id")
+    }
+    if not found:
+        return None, {"base": "bot_no_messages"}
+    if len(found) > 1:
+        return None, {"base": "bot_several_connections"}
+    return found.pop(), {}
+
+
+async def validate_bot(
+    hass: HomeAssistant, token: str, address: str, current: Mapping[str, Any]
+) -> tuple[dict[str, str], dict[str, Any]]:
+    """
+    Check the own bot and find its connection to the account of the user.
+
+    Returns (errors, entry data). An empty token means the saved one. Nothing
+    is sent to the bot of DTEK here.
+    """
+    if not re.search(r"\d", address) or not re.search(r"[^\W\d_]{3}", address):
+        return {CONF_BOT_ADDRESS: "invalid_address"}, {}
+    token = token or current.get(CONF_BOT_TOKEN, "")
+    if not TOKEN_RE.fullmatch(token):
+        return {CONF_BOT_TOKEN: "invalid_token"}, {}
+
+    api = TelegramBotApi(async_get_clientsession(hass), token)
+    try:
+        await api.get_me()
+        chat_id = await api.get_dtek_chat_id()
+        if token == current.get(CONF_BOT_TOKEN):
+            # The running listener reads the updates: keep its connection
+            connection_id = current[CONF_BOT_CONNECTION_ID]
+        else:
+            connection_id, errors = _find_connection(await api.get_updates(), chat_id)
+            if connection_id is None:
+                return errors, {}
+        connection = await api.get_connection(connection_id)
+    except DtekBotTokenError:
+        return {CONF_BOT_TOKEN: "invalid_token"}, {}
+    except DtekBotConflictError:
+        return {"base": "bot_conflict"}, {}
+    except DtekBotError as err:
+        LOGGER.warning("Telegram bot check failed: %s", err)
+        return {"base": "cannot_connect_telegram"}, {}
+    if not connection.get("is_enabled"):
+        return {"base": "bot_disconnected"}, {}
+    if not (connection.get("rights") or {}).get("can_reply"):
+        return {"base": "bot_no_reply_right"}, {}
+    return {}, {
+        CONF_BOT_TOKEN: token,
+        CONF_BOT_CONNECTION_ID: connection_id,
+        CONF_BOT_CHAT_ID: chat_id,
+        CONF_BOT_ADDRESS: address,
+    }
 
 
 class AddressFlowMixin:
@@ -445,7 +531,7 @@ class IntegrationOptionsFlow(AddressFlowMixin, OptionsFlow):
         self,
         user_input: dict[str, Any] | None = None,  # noqa: ARG002
     ) -> ConfigFlowResult:
-        """Show the menu: update interval, personal account, house on the DTEK website."""
+        """Show the menu of the settings."""
         data = self._config_entry.data
         house = (
             f"{data.get(CONF_STREET)}, {data.get(CONF_HOUSE)}"
@@ -455,9 +541,10 @@ class IntegrationOptionsFlow(AddressFlowMixin, OptionsFlow):
         # noinspection PyTypeChecker
         return self.async_show_menu(
             step_id="init",
-            menu_options=["settings", "account", "address"],
+            menu_options=["settings", "account", "bot", "address"],
             description_placeholders={
                 "account": str(data.get(CONF_ACCOUNT_NUMBER) or "—"),
+                "bot": str(data.get(CONF_BOT_ADDRESS) or "—"),
                 "house": house,
             },
         )
@@ -508,6 +595,41 @@ class IntegrationOptionsFlow(AddressFlowMixin, OptionsFlow):
                 }
             ),
             errors=errors,
+        )
+
+    async def async_step_bot(self, user_input: dict | None = None) -> ConfigFlowResult:
+        """Set the own Telegram bot that asks the bot of DTEK; empty removes it."""
+        errors: dict[str, str] = {}
+        current = self._config_entry.data
+        address = current.get(CONF_BOT_ADDRESS) or ", ".join(
+            filter(None, (current.get(CONF_STREET), current.get(CONF_HOUSE)))
+        )
+        if user_input is not None:
+            data = {k: v for k, v in current.items() if k not in BOT_KEYS}
+            token = user_input.get(CONF_BOT_TOKEN, "").strip()
+            address = user_input.get(CONF_BOT_ADDRESS, "").strip()
+            if not token and not address:
+                return self._save_data(data)
+            errors, bot = await validate_bot(self.hass, token, address, current)
+            if not errors:
+                return self._save_data({**data, **bot})
+
+        # noinspection PyTypeChecker
+        return self.async_show_form(
+            step_id="bot",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(CONF_BOT_TOKEN): TOKEN_SELECTOR,
+                    vol.Optional(
+                        CONF_BOT_ADDRESS, description={"suggested_value": address}
+                    ): str,
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "dtek_bot": f"@{DTEK_BOT_USERNAME}",
+                "button": TEXT_OUTAGES,
+            },
         )
 
     async def async_step_settings(
