@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- Sensors of the next outage (type, start, end, duration, countdowns) were unavailable after a restart during emergency shutdowns, when planned outages were known too: an all-day event could not be compared with one that has an exact time.
+
 ## 0.10.0
 
 The outage of your house without the captcha of the DTEK website: from the official Telegram bot of DTEK Kyiv grids.

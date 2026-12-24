@@ -402,6 +402,13 @@ class YasnoCoordinator(DataUpdateCoordinator):
             "Translations for %s:\n%s", self.hass.config.language, self.translations
         )
 
+    @staticmethod
+    def _start_of(event: CalendarEvent) -> datetime.datetime:
+        """Start of an event; an all-day one has a date and starts at midnight."""
+        if isinstance(event.start, datetime.datetime):
+            return event.start
+        return dt_utils.start_of_local_day(event.start)
+
     def _get_next_event_of_type(
         self, state_type: ConnectivityState
     ) -> CalendarEvent | None:
@@ -413,11 +420,11 @@ class YasnoCoordinator(DataUpdateCoordinator):
                 now,
                 now + TIMEFRAME_TO_CHECK,
             ),
-            key=lambda _: _.start,
+            key=self._start_of,
         )
         LOGGER.debug("Next events: %s", next_events)
         for event in next_events:
-            if self._event_to_state(event) == state_type and event.start > now:
+            if self._event_to_state(event) == state_type and self._start_of(event) > now:
                 return event
         return None
 
