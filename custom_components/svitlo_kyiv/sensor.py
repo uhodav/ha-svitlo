@@ -463,6 +463,9 @@ BOT_SENSOR_TYPES: tuple[BotSensorDescription, ...] = (
         ),
         attr_func=lambda c: {
             "number": c.request.number if c.request else None,
+            "status": c.request.status if c.request else None,
+            "address": c.request.address if c.request else None,
+            "created": c.request.created if c.request else None,
             **_message_attributes(c.request_message),
         },
     ),

@@ -50,6 +50,11 @@ _END_RE = re.compile(
     re.IGNORECASE,
 )
 _REQUEST_NUMBER_RE = re.compile(r"заявк\w*\D{0,10}(\d{6,})", re.IGNORECASE)
+_REQUEST_STATUS_RE = re.compile(r"^статус:\s*(.+)", re.IGNORECASE | re.MULTILINE)
+_REQUEST_ADDRESS_RE = re.compile(r"^адреса:\s*(.+)", re.IGNORECASE | re.MULTILINE)
+_REQUEST_CREATED_RE = re.compile(
+    r"^дата створення:\s*([\d.]+\s+[\d:]+)", re.IGNORECASE | re.MULTILINE
+)
 _NO_REQUESTS_RE = re.compile(r"немає відкритих заявок", re.IGNORECASE)
 # Service messages of the bot: they say nothing about outages or requests
 _NOISE_RE = re.compile(
@@ -100,6 +105,10 @@ class BotRequest:
 
     open: bool
     number: str | None = None
+    # Only the section «Перевірити статус заявки» tells these
+    status: str | None = None
+    address: str | None = None
+    created: datetime.datetime | None = None
 
 
 def _parse_time(match: re.Match | None) -> datetime.datetime | None:
@@ -135,7 +144,17 @@ def parse_request(text: str) -> BotRequest | None:
     if _NO_REQUESTS_RE.search(text):
         return BotRequest(open=False)
     match = _REQUEST_NUMBER_RE.search(text)
-    return BotRequest(open=True, number=match.group(1)) if match else None
+    if match is None:
+        return None
+    status = _REQUEST_STATUS_RE.search(text)
+    address = _REQUEST_ADDRESS_RE.search(text)
+    return BotRequest(
+        open=True,
+        number=match.group(1),
+        status=status.group(1).strip() if status else None,
+        address=address.group(1).strip() if address else None,
+        created=_parse_time(_REQUEST_CREATED_RE.search(text)),
+    )
 
 
 def is_noise(text: str) -> bool:

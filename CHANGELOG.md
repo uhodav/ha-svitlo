@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.3
+
+- **Request** of the DTEK Telegram bot has the attributes `status`, `address` and `created` from the section «Перевірити статус заявки».
+- The first question after a restart was skipped: the own question from before the restart was taken for one of the user. Reading sections no longer pause the questions for 10 minutes; filing a request or entering readings still does.
+
 ## 0.10.2
 
 - DTEK Telegram bot: after a pause the bot only returns to its menu and loses the first message, so every scheduled question failed. The question is now sent again when the bot wakes up.

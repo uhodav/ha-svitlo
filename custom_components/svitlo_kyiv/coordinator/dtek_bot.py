@@ -17,6 +17,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_utils
 
 from ..api.dtek_bot import (
+    QUERY_TEXTS,
     TEXT_OUTAGES,
     TEXT_REQUEST_POWER,
     TEXT_REQUEST_STATUS,
@@ -232,7 +233,10 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         if own is not None and own[0] == text and abs(date - own[1]) < OWN_ECHO:
             self._own_text = None
             return
-        self._user_active_at = date
+        if text not in QUERY_TEXTS:
+            # A reading section is no dialogue to protect; besides, the own
+            # question from before a restart looks like one of the user
+            self._user_active_at = date
         if text == TEXT_OUTAGES:
             self._start_answers()
         else:

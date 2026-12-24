@@ -84,7 +84,7 @@ Entities (device «DTEK: Telegram bot»):
 
 - **House outage** - `emergency` / `planned` / `stabilization` / `other`; attributes `reason`, `start`, `end`, `other_addresses`, `last_reply`, `last_success`. `unknown` - the bot did not name your address: this is not a promise that there is electricity. Unavailable without an answer for 2 hours.
 - **Outage start**, **Estimated restoration** - timestamps.
-- **Request** - `open` / `none`; attributes `number`, `message`, `message_date`. The news the bot sends by itself arrive at once.
+- **Request** - `open` / `none`; attributes `number`, `status` (text of DTEK), `address`, `created`, `message`, `message_date`. The news the bot sends by itself arrive at once.
 - **Last message**, **Bot status** (diagnostic), button **Ask the DTEK bot**.
 
 The questions are seen in your chat with the bot. Home Assistant only reads information and never files requests. For 10 minutes after you used the chat it writes nothing there. Telegram lets a bot write only to a chat with a message of the last 24 hours: after a longer pause (**Bot status** - no access to the chat) press «💡Можливі відключення» once yourself.
@@ -196,7 +196,7 @@ If the old integration still runs, the log says which entities could not be move
 4. У чаті з ботом ДТЕК натисніть «💡Можливі відключення» і дочекайтеся відповіді.
 5. **Параметри → Telegram-бот ДТЕК**: вставте токен, вкажіть вулицю й будинок так, як їх пише бот (наприклад `вул. Прикладна, 1А`). Щоб прибрати бота, залиште там обидва поля порожніми.
 
-Пристрій «ДТЕК: Telegram-бот»: **Відключення будинку** (`emergency` / `planned` / `stabilization` / `other`, атрибути `reason`, `start`, `end`, `other_addresses`, `last_reply`, `last_success`; `unknown` - бот не назвав вашу адресу, це не гарантує, що світло є; без відповіді 2 години - недоступний), **Початок відключення**, **Орієнтовне відновлення**, **Заявка** (`open` / `none`, атрибути `number`, `message`, `message_date`), **Останнє повідомлення**, **Стан бота**, кнопка **Запитати бота ДТЕК**.
+Пристрій «ДТЕК: Telegram-бот»: **Відключення будинку** (`emergency` / `planned` / `stabilization` / `other`, атрибути `reason`, `start`, `end`, `other_addresses`, `last_reply`, `last_success`; `unknown` - бот не назвав вашу адресу, це не гарантує, що світло є; без відповіді 2 години - недоступний), **Початок відключення**, **Орієнтовне відновлення**, **Заявка** (`open` / `none`, атрибути `number`, `status` (текст ДТЕК), `address`, `created`, `message`, `message_date`), **Останнє повідомлення**, **Стан бота**, кнопка **Запитати бота ДТЕК**.
 
 Запити видно у вашому чаті з ботом. Home Assistant лише читає інформацію й ніколи не подає заявок. Протягом 10 хвилин після того, як ви користувалися чатом, він туди не пише. Telegram дозволяє боту писати лише в чат, де було повідомлення за останні 24 години: після довшої перерви (**Стан бота** - немає доступу до чату) один раз натисніть «💡Можливі відключення» самі.
 
