@@ -18,27 +18,25 @@ CONF_PROVIDER_TYPE: Final = "provider_type"
 CONF_UPDATE_INTERVAL: Final = "update_interval"
 # Entry id of the old "svitlo" entry whose entities are moved to this entry
 CONF_MIGRATED_FROM: Final = "migrated_from"
-# Address outage from the DTEK website (optional): street, house and CSRF pair
-CONF_STREET: Final = "street"
-CONF_HOUSE: Final = "house"
-CONF_CSRF_COOKIE: Final = "csrf_cookie"
-CONF_CSRF_TOKEN: Final = "csrf_token"  # noqa: S105
-# Imperva cookies of the pasted request (visid_incap_*, incap_ses_*, ...)
-CONF_IMPERVA_COOKIES: Final = "imperva_cookies"
 # Personal account of Yasno (optional): its number and id in the API
 CONF_ACCOUNT_NUMBER: Final = "account_number"
 CONF_ACCOUNT_ID: Final = "account_id"
 ACCOUNT_KEYS: Final = (CONF_ACCOUNT_NUMBER, CONF_ACCOUNT_ID)
 # Action: submit the meter readings of the personal account
 SERVICE_SUBMIT_METER_READINGS: Final = "submit_meter_readings"
-# Form field: the request copied from the browser (Copy as cURL)
-CONF_REQUEST: Final = "request"
-ADDRESS_KEYS: Final = (
-    CONF_STREET,
-    CONF_HOUSE,
-    CONF_CSRF_COOKIE,
-    CONF_CSRF_TOKEN,
-    CONF_IMPERVA_COOKIES,
+# Data and sensors of the outage from the DTEK website, removed in 0.11.0:
+# deleted from the entries that still have them
+LEGACY_WEBSITE_KEYS: Final = (
+    "street",
+    "house",
+    "csrf_cookie",
+    "csrf_token",
+    "imperva_cookies",
+)
+LEGACY_WEBSITE_SENSORS: Final = (
+    "address_outage",
+    "address_outage_start",
+    "address_outage_end",
 )
 
 # Telegram bot of DTEK (optional), asked through the own bot of the user: its

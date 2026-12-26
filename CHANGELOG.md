@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0
+
+**Breaking:** the outage of the house from the DTEK website is removed. The website kept answering with a captcha, and a pasted request worked only for a few hours. Use **Options → DTEK Telegram bot** instead: it gives the same data without a captcha.
+
+- Removed: the item **House outage (DTEK website)** of the options and the address step of the setup, the sensors **House electricity**, **House outage start**, **House estimated restoration**, the outage of the house in the calendar, and the requests for a new cURL.
+- The saved cookies of the website and these sensors are deleted at the first start.
+- In automations replace **House electricity** with **House outage** of the device «DTEK: Telegram bot»: the same states and the attributes `reason`, `start`, `end`. There is no `stale`: without an answer for 2 hours the sensor is unavailable, and `unknown` means the bot named only another address or its answer was not recognised.
+- The group schedule does not change. Its copy from outage-data-ua stays.
+
 ## 0.10.5
 
 - DTEK Telegram bot: the answer «За Вашими адресами наразі не зафіксовано відключень» was taken for a service message, and the bot looked silent. **House outage** is now `normal` then.

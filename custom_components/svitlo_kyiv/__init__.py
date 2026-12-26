@@ -18,6 +18,8 @@ from .const import (
     CONF_PROVIDER_TYPE,
     DOMAIN,
     LEGACY_BUTTON_UNIQUE_ID,
+    LEGACY_WEBSITE_KEYS,
+    LEGACY_WEBSITE_SENSORS,
     OLD_DOMAIN,
     PROVIDER_TYPE_YASNO,
 )
@@ -79,6 +81,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_MIGRATED_FROM):
         await _async_migrate_from_old_domain(hass, entry)
 
+    _remove_website_leftovers(hass, entry)
+
     coordinator = YasnoCoordinator(hass, entry)
 
     await coordinator.async_config_entry_first_refresh()
@@ -110,6 +114,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     return True
+
+
+def _remove_website_leftovers(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Delete the cookies and the sensors of the DTEK website (before 0.11.0)."""
+    if any(key in entry.data for key in LEGACY_WEBSITE_KEYS):
+        hass.config_entries.async_update_entry(
+            entry,
+            data={k: v for k, v in entry.data.items() if k not in LEGACY_WEBSITE_KEYS},
+        )
+    registry = er.async_get(hass)
+    group = entry.options.get(CONF_GROUP, entry.data.get(CONF_GROUP))
+    for key in LEGACY_WEBSITE_SENSORS:
+        unique_id = f"{entry.entry_id}-{group}-{key}"
+        if entity_id := registry.async_get_entity_id("sensor", DOMAIN, unique_id):
+            registry.async_remove(entity_id)
 
 
 def _new_unique_id(unique_id: str, old_entry_id: str, entry: ConfigEntry) -> str:

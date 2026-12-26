@@ -15,11 +15,12 @@ from __future__ import annotations
 import datetime
 import re
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
-from .dtek_address import KYIV_TZ, AddressOutageKind, outage_kind
+from .outage_data_ua import KYIV_TZ
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -74,6 +75,28 @@ _NOISE_RE = re.compile(
 _HOUSE_RE = re.compile(r"\d+(?:\s*/\s*\d+)?(?:[\s-]*[^\W\d_])?\s*$")
 
 
+class OutageKind(StrEnum):
+    """Kind of the outage of the house."""
+
+    NORMAL = "normal"
+    EMERGENCY = "emergency"
+    PLANNED = "planned"
+    STABILIZATION = "stabilization"
+    OTHER = "other"
+
+
+def outage_kind(reason: str) -> OutageKind:
+    """Kind of the outage by its reason text."""
+    text = reason.lower()
+    if "авар" in text or "екстр" in text:
+        return OutageKind.EMERGENCY
+    if "стабіл" in text:
+        return OutageKind.STABILIZATION
+    if "план" in text:
+        return OutageKind.PLANNED
+    return OutageKind.OTHER
+
+
 class DtekBotError(Exception):
     """Telegram or the bot of DTEK did not do what was asked."""
 
@@ -100,7 +123,7 @@ class BotOutage:
     """Outage of one address from an answer of the bot."""
 
     address: str
-    kind: AddressOutageKind
+    kind: OutageKind
     reason: str | None
     start: datetime.datetime | None
     end: datetime.datetime | None

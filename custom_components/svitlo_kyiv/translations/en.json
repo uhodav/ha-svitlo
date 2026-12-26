@@ -2,9 +2,7 @@
   "title": "Svitlo Kyiv",
   "config": {
     "abort": {
-      "cannot_connect": "Failed to get the Kyiv groups from Yasno. Try again later.",
-      "reauth_successful": "The new CSRF pair is saved.",
-      "reauth_saved_captcha": "The request is saved. The DTEK website has just shown Home Assistant a \"are you a robot\" check (Imperva), so it could not be checked at once - the integration asks again later by itself. If it asks for a new request again later, copy it once more."
+      "cannot_connect": "Failed to get the Kyiv groups from Yasno. Try again later."
     },
     "step": {
       "user": {
@@ -29,35 +27,6 @@
           "group": "Find your group at https://static.yasno.ua/kyiv/outages or https://www.dtek-kem.com.ua/ua/shutdowns"
         }
       },
-      "address": {
-        "title": "House outage (DTEK website)",
-        "description": "Optional: the current outage of your house (emergency and planned works, estimated restoration) from the DTEK website. Leave the fields empty to skip.\n\n1. Open https://www.dtek-kem.com.ua/ua/shutdowns and pass the «I am human» check.\n2. Open the developer tools (F12) → the Network tab.\n3. On the website type your street and select it in the list.\n4. In Network find the `ajax` request, right-click it → Copy → Copy as cURL (any variant) and paste it here.",
-        "data": {
-          "request": "Request copied from the browser",
-          "street": "Street"
-        },
-        "data_description": {
-          "request": "Copy as cURL of the `ajax` request. Only the CSRF pair of the website is taken from it (cookie _csrf-dtek-kem and header X-CSRF-Token).",
-          "street": "Exactly as on the DTEK website, e.g. «вул. Прикладна». Taken from the request when empty."
-        }
-      },
-      "house": {
-        "title": "DTEK website: house",
-        "description": "Houses of «{street}» on the DTEK website.",
-        "data": {
-          "house": "House"
-        }
-      },
-      "reauth_confirm": {
-        "title": "DTEK website: new request",
-        "description": "The DTEK website does not accept the saved request any more or keeps showing a captcha (Imperva) ({street}, {house}). Paste a new request.\n\n1. Open https://www.dtek-kem.com.ua/ua/shutdowns and pass the «I am human» check.\n2. Open the developer tools (F12) → the Network tab.\n3. On the website type your street and select it in the list.\n4. In Network find the `ajax` request, right-click it → Copy → Copy as cURL (any variant) and paste it here.",
-        "data": {
-          "request": "Request copied from the browser"
-        },
-        "data_description": {
-          "request": "Copy as cURL of the `ajax` request. Only the CSRF pair of the website is taken from it (cookie _csrf-dtek-kem and header X-CSRF-Token)."
-        }
-      },
       "account": {
         "title": "Yasno personal account",
         "description": "Optional: balance, amount to pay, the last meter readings and submitting meter readings by the number of the Yasno personal account (as in the YasnoMobile app or on the bill). No login is needed. Leave empty to skip.",
@@ -70,28 +39,20 @@
       }
     },
     "error": {
-      "invalid_request": "No cookie _csrf-dtek-kem or header X-CSRF-Token in the pasted text. Copy the `ajax` request as cURL.",
-      "invalid_auth": "The DTEK website does not accept this CSRF pair. Reload the website page and copy the request again.",
-      "street_required": "Enter the street: the request has none.",
-      "street_not_found": "The DTEK website does not know this street. Write it exactly as in the list of the website, e.g. «вул. Прикладна».",
-      "cannot_connect_dtek": "The DTEK website does not answer. Try again later.",
-      "house_not_found": "The saved house is not on the street any more. Set the address again in the integration options.",
       "invalid_account": "The account number must contain digits only.",
       "account_not_found": "Yasno does not know this personal account.",
-      "cannot_connect_yasno": "Yasno does not answer. Try again later.",
-      "captcha_dtek": "The DTEK website works, but it has just shown Home Assistant a \"are you a robot\" check (Imperva), so the houses could not be read. The browser is fine - only HA sees the check. Wait a few minutes, reload the outage page in the browser, copy the `ajax` request again and paste it."
+      "cannot_connect_yasno": "Yasno does not answer. Try again later."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Svitlo Kyiv",
-        "description": "What can be set:\n\n- **Update interval** - how often the outage schedule of your group (Yasno) is checked.\n- **Yasno personal account** - amount to pay, recommended amount, meter readings and submitting them. Only the account number is needed. Now: {account}.\n- **DTEK Telegram bot** - emergency outage of your house (reason, start, estimated restoration) and the state of your request. HA asks the chat bot of DTEK through your own bot; no captcha, no cURL. Now: {bot}.\n- **House outage (DTEK website)** - emergency and planned works of your very house, with the reason and estimated restoration. Neither Yasno nor the account has this data - only the DTEK website, so a request copied from the browser (cURL) is needed. Now: {house}.",
+        "description": "What can be set:\n\n- **Update interval** - how often the outage schedule of your group (Yasno) is checked.\n- **Yasno personal account** - amount to pay, recommended amount, meter readings and submitting them. Only the account number is needed. Now: {account}.\n- **DTEK Telegram bot** - emergency outage of your house (reason, start, estimated restoration) and the state of your request. HA asks the chat bot of DTEK through your own bot. Now: {bot}.",
         "menu_options": {
           "settings": "Schedule update interval",
           "account": "Yasno personal account",
-          "bot": "DTEK Telegram bot",
-          "address": "House outage (DTEK website)"
+          "bot": "DTEK Telegram bot"
         }
       },
       "settings": {
@@ -101,25 +62,6 @@
         },
         "data_description": {
           "update_interval": "How often to check for new outage data (1-30 minutes). Yasno publishes changes at any time; 2-5 minutes is a good balance. The schedule can also be requested right away with the Update schedule button."
-        }
-      },
-      "address": {
-        "title": "House outage (DTEK website)",
-        "description": "Optional: the current outage of your house (emergency and planned works, estimated restoration) from the DTEK website. Leave the fields empty to skip.\n\n1. Open https://www.dtek-kem.com.ua/ua/shutdowns and pass the «I am human» check.\n2. Open the developer tools (F12) → the Network tab.\n3. On the website type your street and select it in the list.\n4. In Network find the `ajax` request, right-click it → Copy → Copy as cURL (any variant) and paste it here.\n\nClear both fields to stop tracking the house (its sensors are removed).",
-        "data": {
-          "request": "Request copied from the browser",
-          "street": "Street"
-        },
-        "data_description": {
-          "request": "Copy as cURL of the `ajax` request. Only the CSRF pair of the website is taken from it (cookie _csrf-dtek-kem and header X-CSRF-Token).",
-          "street": "Exactly as on the DTEK website, e.g. «вул. Прикладна». Taken from the request when empty."
-        }
-      },
-      "house": {
-        "title": "DTEK website: house",
-        "description": "Houses of «{street}» on the DTEK website.",
-        "data": {
-          "house": "House"
         }
       },
       "account": {
@@ -146,15 +88,9 @@
       }
     },
     "error": {
-      "invalid_request": "No cookie _csrf-dtek-kem or header X-CSRF-Token in the pasted text. Copy the `ajax` request as cURL.",
-      "invalid_auth": "The DTEK website does not accept this CSRF pair. Reload the website page and copy the request again.",
-      "street_required": "Enter the street: the request has none.",
-      "street_not_found": "The DTEK website does not know this street. Write it exactly as in the list of the website, e.g. «вул. Прикладна».",
-      "cannot_connect_dtek": "The DTEK website does not answer. Try again later.",
       "invalid_account": "The account number must contain digits only.",
       "account_not_found": "Yasno does not know this personal account.",
       "cannot_connect_yasno": "Yasno does not answer. Try again later.",
-      "captcha_dtek": "The DTEK website works, but it has just shown Home Assistant a \"are you a robot\" check (Imperva), so the houses could not be read. The browser is fine - only HA sees the check. Wait a few minutes, reload the outage page in the browser, copy the `ajax` request again and paste it.",
       "invalid_token": "Telegram does not accept this token. Copy it from @BotFather again.",
       "invalid_address": "Enter the street and the house number, for example «вул. Прикладна, 1А».",
       "bot_no_messages": "Your bot has not seen messages of the chat with the DTEK bot yet. Check that Chat Automation includes this very chat, press «💡Можливі відключення» in it, wait for the answer and submit the form again.",
@@ -236,22 +172,6 @@
       },
       "schedule_data_changed_on": {
         "name": "Schedule data changed on"
-      },
-      "address_outage": {
-        "name": "House electricity",
-        "state": {
-          "normal": "Connected",
-          "emergency": "Emergency outage",
-          "planned": "Planned works",
-          "stabilization": "Stabilization outage",
-          "other": "Outage"
-        }
-      },
-      "address_outage_start": {
-        "name": "House outage start"
-      },
-      "address_outage_end": {
-        "name": "House estimated restoration"
       },
       "account_balance": {
         "name": "Amount to pay"

@@ -1,4 +1,4 @@
-"""Diagnostics for Svitlo Yeah: raw data of the schedule sources and the address."""
+"""Diagnostics for Svitlo Yeah: raw data of the schedule sources and the bot."""
 
 from __future__ import annotations
 
@@ -13,9 +13,6 @@ from .const import (
     CONF_BOT_CHAT_ID,
     CONF_BOT_CONNECTION_ID,
     CONF_BOT_TOKEN,
-    CONF_CSRF_COOKIE,
-    CONF_CSRF_TOKEN,
-    CONF_IMPERVA_COOKIES,
 )
 
 if TYPE_CHECKING:
@@ -24,16 +21,13 @@ if TYPE_CHECKING:
 
     from .coordinator.yasno import YasnoCoordinator
 
-# The CSRF pair of the DTEK website and the bot token work like a password
+# The bot token works like a password
 TO_REDACT = {
     CONF_ACCOUNT_ID,
     CONF_ACCOUNT_NUMBER,
     CONF_BOT_CHAT_ID,
     CONF_BOT_CONNECTION_ID,
     CONF_BOT_TOKEN,
-    CONF_CSRF_COOKIE,
-    CONF_CSRF_TOKEN,
-    CONF_IMPERVA_COOKIES,
 }
 
 
@@ -72,20 +66,6 @@ async def async_get_config_entry_diagnostics(
             ),
         },
         "known_slots": api.known_slots,
-        "dtek_address": {
-            "street": address.street,
-            "house": address.house,
-            "auth_failed": coordinator.address_auth_failed,
-            "stale": coordinator.address_stale,
-            "captcha_since": address.captcha_since,
-            "next_request": address.retry_after,
-            "imperva_cookies": sorted(address.credentials.imperva),
-            "last_success": address.last_success,
-            "updated_on": address.get_updated_on(),
-            "house_data": address.house_data,
-        }
-        if (address := coordinator.address_api)
-        else None,
         "dtek_bot": {
             "status": bot.status,
             "last_success": bot.last_success,
