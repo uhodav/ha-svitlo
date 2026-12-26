@@ -399,6 +399,23 @@ class BotSensorDescription(SensorEntityDescription):
     needs_fresh: bool = False
 
 
+def _bot_outage_state(coordinator: DtekBotCoordinator) -> str | None:
+    """Kind of the outage of the house; None when the bot did not tell."""
+    if coordinator.outage:
+        return coordinator.outage.kind.value
+    return AddressOutageKind.NORMAL.value if coordinator.no_outages else None
+
+
+def _bot_request_state(coordinator: DtekBotCoordinator) -> str | None:
+    """State of the request: open, done or none."""
+    request = coordinator.request
+    if request is None:
+        return None
+    if request.open:
+        return "open"
+    return "done" if request.number else "none"
+
+
 def _bot_outage_attributes(coordinator: DtekBotCoordinator) -> dict[str, Any]:
     """Attributes of the outage of the house by the bot."""
     outage = coordinator.outage
@@ -427,12 +444,8 @@ BOT_SENSOR_TYPES: tuple[BotSensorDescription, ...] = (
         translation_key="bot_outage",
         icon="mdi:home-lightning-bolt",
         device_class=SensorDeviceClass.ENUM,
-        options=[
-            kind.value
-            for kind in AddressOutageKind
-            if kind is not AddressOutageKind.NORMAL
-        ],
-        val_func=lambda c: c.outage.kind.value if c.outage else None,
+        options=[kind.value for kind in AddressOutageKind],
+        val_func=_bot_outage_state,
         attr_func=_bot_outage_attributes,
         needs_fresh=True,
     ),
@@ -457,10 +470,8 @@ BOT_SENSOR_TYPES: tuple[BotSensorDescription, ...] = (
         translation_key="bot_request",
         icon="mdi:clipboard-text-clock",
         device_class=SensorDeviceClass.ENUM,
-        options=["open", "none"],
-        val_func=lambda c: (
-            None if c.request is None else "open" if c.request.open else "none"
-        ),
+        options=["open", "done", "none"],
+        val_func=_bot_request_state,
         attr_func=lambda c: {
             "number": c.request.number if c.request else None,
             "status": c.request.status if c.request else None,

@@ -31,6 +31,7 @@ from ..api.dtek_bot import (
     DtekBotTokenError,
     TelegramBotApi,
     find_outage,
+    is_no_outages,
     is_noise,
     parse_outage,
     parse_request,
@@ -122,6 +123,8 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
 
         self.status = DtekBotStatus.NO_ANSWER
         self.outage: BotOutage | None = None
+        # The bot said that no address has an outage
+        self.no_outages = False
         self.other_addresses: list[str] = []
         self.last_reply: str | None = None
         self.last_success: datetime.datetime | None = None
@@ -292,8 +295,8 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         """
         Show the collected answers.
 
-        Without the address of the user among them the outage is unknown, not
-        absent: how the bot answers about several addresses is not known.
+        When only another address is named the outage is unknown, not absent:
+        the house was without electricity in a half of such answers.
         """
         self._cancel_commit = None
         answers = [text for text in self._answers or [] if not is_noise(text)]
@@ -303,6 +306,7 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         self._answers = None
         outages = [o for o in map(parse_outage, answers) if o is not None]
         self.outage = find_outage(outages, self.address)
+        self.no_outages = not outages and any(map(is_no_outages, answers))
         self.other_addresses = [o.address for o in outages if o is not self.outage]
         self.last_reply = "\n\n".join(answers)
         self.last_success = self._answers_date

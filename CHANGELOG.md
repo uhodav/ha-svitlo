@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.5
+
+- DTEK Telegram bot: the answer «За Вашими адресами наразі не зафіксовано відключень» was taken for a service message, and the bot looked silent. **House outage** is now `normal` then.
+- A done request («Статус: Виконана») has the state `done` instead of `open`, and is not asked about any more.
+
 ## 0.10.4
 
 - DTEK Telegram bot: every section of the bot takes only its own buttons, so a question asked from the section of requests got no answer. The integration now always opens the menu first.

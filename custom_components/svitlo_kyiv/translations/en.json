@@ -283,6 +283,7 @@
       "bot_outage": {
         "name": "House outage",
         "state": {
+          "normal": "Not recorded",
           "emergency": "Emergency",
           "planned": "Planned",
           "stabilization": "Stabilization",
@@ -299,6 +300,7 @@
         "name": "Request",
         "state": {
           "open": "Open",
+          "done": "Done",
           "none": "No open requests"
         }
       },

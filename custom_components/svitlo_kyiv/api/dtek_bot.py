@@ -53,6 +53,9 @@ _END_RE = re.compile(
     re.IGNORECASE,
 )
 _REQUEST_NUMBER_RE = re.compile(r"заявк\w*\D{0,10}(\d{6,})", re.IGNORECASE)
+# «За Вашими адресами наразі не зафіксовано відключень»: all addresses at once
+_NO_OUTAGES_RE = re.compile(r"не зафіксовано\s+відключен", re.IGNORECASE)
+_REQUEST_DONE_RE = re.compile(r"виконан", re.IGNORECASE)
 _REQUEST_STATUS_RE = re.compile(r"^статус:\s*(.+)", re.IGNORECASE | re.MULTILINE)
 _REQUEST_ADDRESS_RE = re.compile(r"^адреса:\s*(.+)", re.IGNORECASE | re.MULTILINE)
 _REQUEST_CREATED_RE = re.compile(
@@ -105,7 +108,7 @@ class BotOutage:
 
 @dataclass(frozen=True)
 class BotRequest:
-    """Request about no electricity filed by the user."""
+    """Request about no electricity filed by the user; `open` - not done yet."""
 
     open: bool
     number: str | None = None
@@ -151,9 +154,11 @@ def parse_request(text: str) -> BotRequest | None:
     if match is None:
         return None
     status = _REQUEST_STATUS_RE.search(text)
+    # The bot keeps showing a done request: «Статус: Виконана. ...»
+    done = status is not None and _REQUEST_DONE_RE.match(status.group(1))
     address = _REQUEST_ADDRESS_RE.search(text)
     return BotRequest(
-        open=True,
+        open=not done,
         number=match.group(1),
         status=status.group(1).strip() if status else None,
         address=address.group(1).strip() if address else None,
@@ -161,14 +166,23 @@ def parse_request(text: str) -> BotRequest | None:
     )
 
 
+def is_no_outages(text: str) -> bool:
+    """Return whether the bot says that no address of the user has an outage."""
+    return bool(_NO_OUTAGES_RE.search(text))
+
+
 def is_noise(text: str) -> bool:
     """
     Return whether the text is only a service message (menu, time-out).
 
-    A message with the number of a request is never noise: the bot adds the
-    menu prompt to its news about the request.
+    News about a request and the answer «no outages» are never noise: the bot
+    adds its prompts to them.
     """
-    return bool(_NOISE_RE.search(text)) and parse_request(text) is None
+    return (
+        bool(_NOISE_RE.search(text))
+        and not is_no_outages(text)
+        and parse_request(text) is None
+    )
 
 
 def _split_address(address: str) -> tuple[set[str], str] | None:
