@@ -45,11 +45,13 @@ CONF_BOT_TOKEN: Final = "bot_token"  # noqa: S105
 CONF_BOT_CONNECTION_ID: Final = "bot_connection_id"
 CONF_BOT_CHAT_ID: Final = "bot_chat_id"
 CONF_BOT_ADDRESS: Final = "bot_address"
+CONF_BOT_POWER_SENSORS: Final = "bot_power_sensors"
 BOT_KEYS: Final = (
     CONF_BOT_TOKEN,
     CONF_BOT_CONNECTION_ID,
     CONF_BOT_CHAT_ID,
     CONF_BOT_ADDRESS,
+    CONF_BOT_POWER_SENSORS,
 )
 
 # Provider types

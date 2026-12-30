@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+- DTEK Telegram bot: fewer questions. Choose **Voltage sensors of the inputs** in **Options → DTEK Telegram bot**, and the bot is asked a minute after the electricity goes off or comes back on any input, once more 10 minutes after a loss, every 30 minutes while it is off, every hour when the outage of the house is already known, and only every 12 hours while the electricity is on. Without the sensors nothing changes: every 30 minutes.
+- While the electricity is on, the last answer is shown for 13 hours instead of 2.
+
 ## 0.11.0
 
 **Breaking:** the outage of the house from the DTEK website is removed. The website kept answering with a captcha, and a pasted request worked only for a few hours. Use **Options → DTEK Telegram bot** instead: it gives the same data without a captcha.

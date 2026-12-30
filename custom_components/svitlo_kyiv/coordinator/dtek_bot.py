@@ -10,9 +10,20 @@ from enum import StrEnum
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.const import STATE_OFF, STATE_ON
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import (
+    async_call_later,
+    async_track_state_change_event,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_utils
 
@@ -40,17 +51,27 @@ from ..const import (
     CONF_BOT_ADDRESS,
     CONF_BOT_CHAT_ID,
     CONF_BOT_CONNECTION_ID,
+    CONF_BOT_POWER_SENSORS,
     CONF_BOT_TOKEN,
     DOMAIN,
 )
 
 LOGGER = logging.getLogger(__name__)
 
-# Telegram lets the own bot write only to a chat with a message of the last 24
-# hours: regular questions also keep the chat open
 BOT_UPDATE_INTERVAL = datetime.timedelta(minutes=30)
+# With electricity the bot never names the house. Telegram lets the own bot write
+# only to a chat with a message of the last 24 hours, so it is still asked
+POWER_ON_INTERVAL = datetime.timedelta(hours=12)
+# The outage is known: only its kind or end may change
+OUTAGE_KNOWN_INTERVAL = datetime.timedelta(hours=1)
+# DTEK registers an outage later than it starts: one more question soon
+RECHECK_INTERVAL = datetime.timedelta(minutes=10)
+RECHECK_MARGIN = datetime.timedelta(minutes=1)
+# A shorter change of the electricity is not worth a question
+POWER_SETTLE = 60
 # Without an answer for so long the outage is not shown any more
 BOT_STALE = datetime.timedelta(hours=2)
+STALE_MARGIN = datetime.timedelta(hours=1)
 # The user is in the chat (readings, a request): do not break their dialogue
 USER_ACTIVE = datetime.timedelta(minutes=10)
 
@@ -121,6 +142,18 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         self._connection_id: str = data[CONF_BOT_CONNECTION_ID]
         self._chat_id: int = data[CONF_BOT_CHAT_ID]
 
+        # Last known electricity on the inputs; empty - not set up or unknown
+        self._power_sensors: list[str] = data.get(CONF_BOT_POWER_SENSORS) or []
+        self._power: dict[str, bool] = {}
+        self._no_power_data: set[str] = set()
+        # The electricity the last question about its change was asked for
+        self._asked_power: dict[str, bool] = {}
+        self._cancel_power: CALLBACK_TYPE | None = None
+        self._recheck = False
+        self._recheck_at: datetime.datetime | None = None
+        # The status before Telegram stopped giving the updates
+        self._status_before: DtekBotStatus | None = None
+
         self.status = DtekBotStatus.NO_ANSWER
         self.outage: BotOutage | None = None
         # The bot said that no address has an outage
@@ -149,9 +182,14 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
     @property
     def is_stale(self) -> bool:
         """The last answer about outages is too old to be shown."""
+        limit = (
+            POWER_ON_INTERVAL + STALE_MARGIN
+            if self._power_on and self.outage is None
+            else BOT_STALE
+        )
         return (
             self.last_success is None
-            or dt_utils.utcnow() - self.last_success >= BOT_STALE
+            or dt_utils.utcnow() - self.last_success >= limit
         )
 
     @property
@@ -169,21 +207,122 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
             self.hass, self._listen(), f"{DOMAIN} DTEK bot listener"
         )
         self.config_entry.async_on_unload(self._drop_commit)
+        if self._power_sensors:
+            for entity_id in self._power_sensors:
+                self._set_power(entity_id, self.hass.states.get(entity_id))
+            self.config_entry.async_on_unload(
+                async_track_state_change_event(
+                    self.hass, self._power_sensors, self._handle_power
+                )
+            )
+            self.config_entry.async_on_unload(self._drop_power)
+
+    @property
+    def _power_on(self) -> bool | None:
+        """Electricity on all inputs; None when it is not known."""
+        known = {k: v for k, v in self._power.items() if k not in self._no_power_data}
+        if not all(known.values()):
+            return False
+        return True if len(known) == len(set(self._power_sensors)) > 0 else None
+
+    @callback
+    def _set_power(self, entity_id: str, state: State | None) -> bool:
+        """Remember the state of an input; True when it has changed."""
+        if state is None or state.state not in (STATE_ON, STATE_OFF):
+            # The last state stays only to notice a change later
+            self._no_power_data.add(entity_id)
+            return False
+        self._no_power_data.discard(entity_id)
+        is_on = state.state == STATE_ON
+        known = entity_id in self._power
+        changed = known and self._power[entity_id] != is_on
+        self._power[entity_id] = is_on
+        if not known:
+            self._asked_power[entity_id] = is_on
+        return changed
+
+    @callback
+    def _handle_power(self, event: Event[EventStateChangedData]) -> None:
+        """Ask soon after the electricity goes off or comes back."""
+        changed = self._set_power(event.data["entity_id"], event.data["new_state"])
+        if self._power_on is None and self.update_interval == POWER_ON_INTERVAL:
+            # A sensor may be lost together with the electricity
+            self.update_interval = BOT_UPDATE_INTERVAL
+            self.async_set_updated_data(None)
+        if not changed:
+            return
+        if self._power == self._asked_power:
+            self._drop_power()
+        elif self._cancel_power is None:
+            self._cancel_power = async_call_later(
+                self.hass, POWER_SETTLE, self._ask_about_power
+            )
+
+    async def _ask_about_power(self, _now: datetime.datetime) -> None:
+        """Ask for the reason of the change."""
+        self._cancel_power = None
+        asked, self._asked_power = self._asked_power, dict(self._power)
+        self._recheck = self._recheck or any(
+            was_on and not self._power[entity_id] for entity_id, was_on in asked.items()
+        )
+        await self.async_request_refresh()
+
+    @callback
+    def _drop_power(self) -> None:
+        """Do not ask about the last change of the electricity."""
+        if self._cancel_power is not None:
+            self._cancel_power()
+            self._cancel_power = None
+
+    @callback
+    def _plan_next(self, *, answered: bool) -> None:
+        """Choose when to ask again: seldom while there is nothing to learn."""
+        now = dt_utils.utcnow()
+        power_on = self._power_on
+        named = answered and self.outage is not None
+        if named or power_on is not False:
+            self._recheck = False
+            self._recheck_at = None
+        elif self._recheck:
+            self._recheck = False
+            self._recheck_at = now + RECHECK_INTERVAL
+
+        interval = BOT_UPDATE_INTERVAL
+        if self._recheck_at is not None:
+            # Other questions in between (of the user, the button) do not move it
+            if self._recheck_at - now > RECHECK_MARGIN:
+                interval = self._recheck_at - now
+            else:
+                self._recheck_at = None
+        elif named and power_on is False:
+            interval = OUTAGE_KNOWN_INTERVAL
+        elif answered and not named and power_on:
+            # A named outage is asked about until the bot takes it back
+            interval = POWER_ON_INTERVAL
+        self.update_interval = interval
 
     async def _listen(self) -> None:
         """Receive the updates of the own bot."""
+        listen_status: DtekBotStatus | None = None
         while True:
             try:
                 updates = await self.api.get_updates(
                     self._offset, LONG_POLL if self._caught_up.is_set() else 0
                 )
             except DtekBotError as err:
-                status = _status_of(err)
+                status = listen_status = _status_of(err)
                 if status != self.status:
                     LOGGER.warning("Telegram does not give the updates: %s", err)
+                    if self._status_before is None:
+                        self._status_before = self.status
                     self._set_status(status)
                 await asyncio.sleep(RETRY_DELAY)
                 continue
+            if self._status_before is not None:
+                # Do not wait for the next question, it may be 12 hours away
+                before, self._status_before = self._status_before, None
+                if self.status == listen_status:
+                    self._set_status(before)
             for update in updates:
                 self._offset = update["update_id"] + 1
                 try:
@@ -312,7 +451,12 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
         self.last_success = self._answers_date
         self.status = DtekBotStatus.OK
         self._answered.set()
-        self.async_update_listeners()
+        if self._ask_lock.locked():
+            self.async_update_listeners()
+        else:
+            # The user has asked: count the time to the next question from now
+            self._plan_next(answered=True)
+            self.async_set_updated_data(None)
 
     async def _send(self, text: str) -> None:
         """Send one of the reading questions."""
@@ -368,14 +512,18 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
                 raise UpdateFailed(msg) from err
             if self.is_user_active:
                 LOGGER.debug("The user is in the chat with the bot of DTEK: skipped")
+                self.update_interval = USER_ACTIVE
                 return
+            answered = False
             try:
                 await self._ask_outages()
+                answered = True
                 # The bot tells about a filed request by itself, so without an
                 # open one there is nothing to ask
                 if self.request is None or self.request.open:
                     await self._ask_request()
             except DtekBotError as err:
+                answered = False
                 self._answers = None
                 self.status = _status_of(err)
                 raise UpdateFailed(str(err)) from err
@@ -386,3 +534,9 @@ class DtekBotCoordinator(DataUpdateCoordinator[None]):
                     msg = f"The bot of DTEK did not answer; ignored: {ignored or '-'}"
                     raise UpdateFailed(msg) from err
                 LOGGER.debug("The bot of DTEK did not answer about the request")
+            finally:
+                self._plan_next(answered=answered)
+                if not answered:
+                    # HA tells only about the first failure in a row, but the
+                    # last answer may have become stale
+                    self.async_update_listeners()

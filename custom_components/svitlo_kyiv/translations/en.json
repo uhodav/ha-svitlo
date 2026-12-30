@@ -79,11 +79,13 @@
         "description": "HA asks {dtek_bot} every 30 minutes through **your own** bot, connected to this chat only. It has no access to other chats. HA never files requests.\n\n1. In @BotFather create a new bot and turn on **Secretary Mode** and **Bot-to-Bot Communication Mode**.\n2. Telegram → Settings → My Account → Edit → **Chat Automation**: add your bot, choose **Only Selected Chats** → {dtek_bot}, allow **Reply to Messages**.\n3. In the chat {dtek_bot} press «{button}» yourself and wait for the answer.\n4. Paste the token of the bot below.\n\nDo not use a bot that another program or integration already reads. Leave both fields empty to remove the bot.",
         "data": {
           "bot_token": "Token of your bot",
-          "bot_address": "Address of the house"
+          "bot_address": "Address of the house",
+          "bot_power_sensors": "Voltage sensors of the inputs"
         },
         "data_description": {
           "bot_token": "From @BotFather. When the bot is already set up, an empty field keeps the saved token.",
-          "bot_address": "Street and house as the DTEK bot writes them, for example «вул. Прикладна, 1А». Without the flat. Outages of other addresses are not shown as yours."
+          "bot_address": "Street and house as the DTEK bot writes them, for example «вул. Прикладна, 1А». Without the flat. Outages of other addresses are not shown as yours.",
+          "bot_power_sensors": "Optional. Sensors (on - there is electricity). The bot is asked when the electricity goes off or comes back, more often while it is off and only every 12 hours while it is on. Without sensors - every 30 minutes."
         }
       }
     },

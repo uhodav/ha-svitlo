@@ -15,6 +15,8 @@ from homeassistant.config_entries import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
@@ -48,6 +50,7 @@ from .const import (
     CONF_BOT_ADDRESS,
     CONF_BOT_CHAT_ID,
     CONF_BOT_CONNECTION_ID,
+    CONF_BOT_POWER_SENSORS,
     CONF_BOT_TOKEN,
     CONF_GROUP,
     CONF_MIGRATED_FROM,
@@ -68,6 +71,9 @@ from .const import (
 LOGGER = logging.getLogger(__name__)
 
 TOKEN_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+POWER_SELECTOR = EntitySelector(
+    EntitySelectorConfig(domain="binary_sensor", multiple=True)
+)
 
 
 def _find_connection(
@@ -376,15 +382,19 @@ class IntegrationOptionsFlow(OptionsFlow):
         errors: dict[str, str] = {}
         current = self._config_entry.data
         address = current.get(CONF_BOT_ADDRESS)
+        power = current.get(CONF_BOT_POWER_SENSORS, [])
         if user_input is not None:
             data = {k: v for k, v in current.items() if k not in BOT_KEYS}
             token = user_input.get(CONF_BOT_TOKEN, "").strip()
             address = user_input.get(CONF_BOT_ADDRESS, "").strip()
+            power = user_input.get(CONF_BOT_POWER_SENSORS, [])
             if not token and not address:
                 return self._save_data(data)
             errors, bot = await validate_bot(self.hass, token, address, current)
             if not errors:
-                return self._save_data({**data, **bot})
+                return self._save_data(
+                    {**data, **bot, CONF_BOT_POWER_SENSORS: power}
+                )
 
         # noinspection PyTypeChecker
         return self.async_show_form(
@@ -395,6 +405,10 @@ class IntegrationOptionsFlow(OptionsFlow):
                     vol.Optional(
                         CONF_BOT_ADDRESS, description={"suggested_value": address}
                     ): str,
+                    vol.Optional(
+                        CONF_BOT_POWER_SENSORS,
+                        description={"suggested_value": power},
+                    ): POWER_SELECTOR,
                 }
             ),
             errors=errors,
